@@ -14,6 +14,7 @@ from job_factory.core.config import (
     load_stealth_blocklist,
 )
 from job_factory.core.db import Database, EmailRecord, JobRecord
+from job_factory.core.providers import LLMRouter, ProviderUnavailableError
 from job_factory.core.stealth import StealthGuard
 from job_factory.discovery.pipeline import DiscoveryPipeline
 from job_factory.discovery.reporter import export_shortlist
@@ -81,12 +82,14 @@ def doctor() -> None:
     )
 
     # 4. LLM Provider
-    llm_ok = settings.has_active_llm_credentials()
-    table.add_row(
-        "LLM Provider",
-        "[green]READY[/green]" if llm_ok else "[yellow]NO API KEY[/yellow]",
-        f"{settings.llm_provider} (fast={settings.llm_fast_model}, strong={settings.llm_strong_model})",
-    )
+    router = LLMRouter(settings)
+    for role in ("evaluator", "tailor", "comms"):
+        usable = [p.name for p in router.available_chain(role)]
+        table.add_row(
+            f"LLM role: {role}",
+            "[green]READY[/green]" if usable else "[yellow]RULES ONLY[/yellow]",
+            " → ".join(usable) or "no usable provider (see `jobfactory providers`)",
+        )
 
     # 5. HITL Guardrail
     hitl = not settings.auto_send_without_approval
@@ -97,6 +100,56 @@ def doctor() -> None:
     )
 
     console.print(table)
+
+
+@app.command()
+def providers() -> None:
+    """Show every LLM provider (API keys + Claude Code / Antigravity CLIs) and each role's chain."""
+    settings = FactorySettings()
+    router = LLMRouter(settings)
+    ptable = Table(title="LLM Providers")
+    ptable.add_column("Name", style="cyan")
+    ptable.add_column("Kind")
+    ptable.add_column("Model")
+    ptable.add_column("Status")
+    ptable.add_column("Used today")
+    for name, prov in router.providers.items():
+        reason = router.skip_reason(name)
+        limit = prov.spec.daily_limit
+        ptable.add_row(
+            name,
+            prov.spec.kind,
+            prov.spec.model or "(default)",
+            "[green]usable[/green]" if reason is None else f"[yellow]{reason}[/yellow]",
+            f"{router.ledger.count(name)}" + (f" / {limit}" if limit else ""),
+        )
+    console.print(ptable)
+    rtable = Table(title="Role routing (fallback order)")
+    rtable.add_column("Role", style="cyan")
+    rtable.add_column("Chain")
+    for role in sorted(set(router.config.roles) | {"evaluator", "tailor", "comms"}):
+        chain = router.config.chain_for(role)
+        rtable.add_row(
+            role,
+            " → ".join(n if router.skip_reason(n) is None else f"[dim]{n}[/dim]" for n in chain),
+        )
+    console.print(rtable)
+    console.print(f"Config: {settings.providers_config_path} (dim = currently skipped)")
+
+
+@app.command("llm-test")
+def llm_test(
+    role: str = typer.Option("strong", "--role", "-r", help="Role to route, e.g. evaluator / tailor / critic"),
+    prompt: str = typer.Option("用一句繁體中文自我介紹你是哪個模型。", "--prompt", "-p"),
+) -> None:
+    """Send one tiny prompt through a role's chain to verify a subscription CLI or API key works."""
+    router = LLMRouter(FactorySettings())
+    try:
+        resp = router.generate(role, prompt)
+    except ProviderUnavailableError as exc:
+        console.print(f"[red]FAILED[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]OK[/green] provider={resp.provider} model={resp.model}\n{resp.content.strip()[:800]}")
 
 
 @app.command("check-stealth")

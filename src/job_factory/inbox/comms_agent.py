@@ -217,7 +217,7 @@ class CommsAgent:
     @classmethod
     def from_settings(cls, settings: FactorySettings | None = None) -> CommsAgent:
         cfg = settings or FactorySettings()
-        llm = LLMClient(cfg) if cfg.has_active_llm_credentials() else None
+        llm = LLMClient.for_role(cfg, "comms")
         try:
             profile = load_master_profile(cfg)
         except FileNotFoundError:

@@ -5,6 +5,7 @@
 thresholds:
   qualify_min_score: 70      # >= 70 enters recommended shortlist
   auto_draft_min_score: 82   # >= 82 auto-generates tailored resume/letter draft (still requires approval to send!)
+  llm_rescore_min_baseline: 40  # only jobs with a rule score >= this are re-scored by an LLM (saves quota)
 
 weights:
   technical_match: 0.35      # Next.js, TypeScript, Go, Python, Rust, .NET, LLM/MCP/RAG/Agents

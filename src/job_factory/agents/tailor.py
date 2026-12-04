@@ -190,7 +190,7 @@ class TailorAgent:
     def from_settings(cls, settings: FactorySettings | None = None) -> TailorAgent:
         cfg = settings or FactorySettings()
         profile = load_master_profile(cfg)
-        llm = LLMClient(cfg) if cfg.has_active_llm_credentials() else None
+        llm = LLMClient.for_role(cfg, "tailor")
         return cls(profile=profile, llm_client=llm)
 
     def tailor(

@@ -82,14 +82,26 @@ Copy-Item config\examples\stealth_blocklist.example.yaml data\profile\stealth_bl
 ```
 > **隱私安全提醒**：`data/` 與 `.env` 皆已列入 `.gitignore`。請務必將所有真實履歷個資、現職黑名單、SQLite 資料庫與產出 PDF 保留在本地 `data/` 目錄中，**切勿取消忽略或推上公開倉庫**。
 
-### 4. 初始化資料庫與健康檢查
+### 4. 設定 AI 供應商（訂閱 CLI 或 API Key，可混用）
+`config/providers.yaml` 為每個角色（評分、撰寫、回信、會議角色）設定供應商的備援順序：
+- **Claude Code 訂閱**：安裝 Claude Code 後執行一次 `claude` 登入 Pro / Max，即可用 `claude -p` 驅動。
+- **Antigravity 訂閱**：安裝 `agy` 並登入 Google AI 方案，即可用 `agy -p` 驅動。
+- **API Key**：在 `.env` 填 `GEMINI_API_KEY` 等；Gemini Flash 免費額度適合大量評分。
+
+訂閱 CLI 一律以官方執行檔的 headless 模式在空白暫存資料夾執行，不讀取登入 token；呼叫時會移除對應的 API Key 環境變數，確保計入訂閱額度。每個供應商可設 `daily_limit` 保護額度。
+```powershell
+.venv\Scripts\jobfactory providers                 # 查看哪些供應商可用、各角色的備援鏈
+.venv\Scripts\jobfactory llm-test --role tailor    # 實際送一句話測試
+```
+
+### 5. 初始化資料庫與健康檢查
 ```powershell
 .venv\Scripts\jobfactory init
 .venv\Scripts\jobfactory doctor
 .venv\Scripts\jobfactory check-stealth "Your Current Employer"
 ```
 
-### 5. （選配）設定 Gmail API OAuth（供 Phase 3 寄信與 Phase 4 收信）
+### 6. （選配）設定 Gmail API OAuth（供 Phase 3 寄信與 Phase 4 收信）
 1. 前往 Google Cloud Console 建立專案並啟用 **Gmail API**。
 2. 建立 **OAuth 2.0 Client ID（Desktop app）**，下載 JSON 儲存至 `data/secrets/gmail_credentials.json`。
 3. 首次執行 `jobfactory inbox-sync` 或 `jobfactory apply --send` 時將自動開啟瀏覽器授權，Token 儲存於 `data/secrets/gmail_token.json`（已 gitignored）。
