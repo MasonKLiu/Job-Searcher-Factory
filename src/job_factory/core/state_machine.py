@@ -12,6 +12,7 @@ class JobStatus(StrEnum):
     DRAFTING = "drafting"
     PENDING_APPROVAL = "pending_approval"
     APPROVED = "approved"
+    READY_TO_SUBMIT = "ready_to_submit"  # draft / apply pack prepared; human must press send/submit
     SKIPPED = "skipped"
     APPLIED = "applied"
     REPLIED = "replied"
@@ -27,7 +28,8 @@ VALID_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
     JobStatus.QUALIFIED: {JobStatus.DRAFTING, JobStatus.SKIPPED},
     JobStatus.DRAFTING: {JobStatus.PENDING_APPROVAL, JobStatus.SKIPPED},
     JobStatus.PENDING_APPROVAL: {JobStatus.APPROVED, JobStatus.DRAFTING, JobStatus.SKIPPED},
-    JobStatus.APPROVED: {JobStatus.APPLIED, JobStatus.SKIPPED},
+    JobStatus.APPROVED: {JobStatus.READY_TO_SUBMIT, JobStatus.APPLIED, JobStatus.SKIPPED},
+    JobStatus.READY_TO_SUBMIT: {JobStatus.APPLIED, JobStatus.APPROVED, JobStatus.SKIPPED},
     JobStatus.SKIPPED: {JobStatus.QUALIFIED},
     JobStatus.APPLIED: {
         JobStatus.REPLIED,

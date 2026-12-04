@@ -92,7 +92,9 @@ def render_html_to_pdf(html_path: Path, pdf_path: Path, browser_exe: Path | None
     if exe is None:
         return False
     pdf_path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=pdf_path.parent, prefix="_pdf_") as tmp_profile:
+    # Throwaway browser profile lives in the system temp dir (not next to the user's PDFs);
+    # Edge on Windows can keep files locked briefly, so cleanup errors are ignored.
+    with tempfile.TemporaryDirectory(prefix="jobfactory_pdf_", ignore_cleanup_errors=True) as tmp_profile:
         cmd = [
             str(exe),
             "--headless=new",

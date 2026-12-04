@@ -15,6 +15,7 @@ from job_factory.core.config import (
 )
 from job_factory.core.db import Database, JobRecord
 from job_factory.core.llm import LLMClient
+from job_factory.core.persona import candidate_brief
 from job_factory.core.state_machine import JobStatus
 
 
@@ -188,7 +189,7 @@ def score_job_deterministic(
     rubric: dict[str, Any],
     profile: dict[str, Any] | None = None,
 ) -> EvaluationResult:
-    """Fast, zero-cost, 100% deterministic baseline scorer calibrated to Mason's SSOT."""
+    """Fast, zero-cost, 100% deterministic baseline scorer calibrated to the candidate's SSOT."""
     weights = rubric.get("weights", {})
     penalties = rubric.get("hard_penalties", {})
     threshold = float(rubric.get("thresholds", {}).get("qualify_min_score", 70))
@@ -349,10 +350,9 @@ class EvaluatorAgent:
 
         threshold = float(self.rubric.get("thresholds", {}).get("qualify_min_score", 70))
         system_prompt = (
-            "You are a strict technical career evaluator for a mid-career Taiwanese Full-Stack & "
-            "AI/LLM Engineer (Team Lead of 5, Next.js/Go/Python/Rust/.NET/MCP/RAG, English professional, "
-            "Japanese N2 self-study not yet certified) targeting Tokyo (primary, needs visa sponsorship) "
-            "and Taipei (backup). Return ONLY valid JSON with keys: "
+            "You are a strict technical career evaluator for this candidate: "
+            f"{candidate_brief(self.profile)} "
+            "Return ONLY valid JSON with keys: "
             "score (0-100 number), visa_sponsorship (yes|no|not_needed|unknown), "
             "language_requirement (english|ja_n2|ja_native|zh_tw|unknown), "
             "rationale (concise Traditional Chinese explanation <= 80 chars)."

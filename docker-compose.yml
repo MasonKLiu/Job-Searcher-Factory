@@ -8,7 +8,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./config:/app/config:ro
-    command: [".venv/bin/jobfactory", "dashboard", "--port", "8765"]
+    command: [".venv/bin/jobfactory", "dashboard", "--port", "8765", "--host", "0.0.0.0"]
     restart: unless-stopped
 
   telegram-bot:

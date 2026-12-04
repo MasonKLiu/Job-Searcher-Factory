@@ -265,10 +265,27 @@ def apply_job(
     """Dispatch an APPROVED job via Channel Evaluator (Email / ATS manifest / Assisted Pack)."""
     dispatcher = ApplicationDispatcher.from_settings()
     res = dispatcher.dispatch(job_id, send_email_live=send, dry_run=dry_run)
+    if dry_run:
+        label = "[cyan]DRY-RUN[/cyan] (CRM unchanged)"
+    elif res.mode == "gmail_sent":
+        label = "[green]APPLIED[/green]"
+    else:
+        label = "[yellow]READY_TO_SUBMIT[/yellow] (send/submit it, then run `jobfactory submitted <id>`)"
     console.print(
-        f"[green]APPLIED[/green] Job #{res.job_id} channel={res.channel} mode={res.mode}\n"
+        f"{label} Job #{res.job_id} channel={res.channel} mode={res.mode}\n"
         f"  artifact: {res.artifact_path}\n  notes: {res.notes}"
     )
+
+
+@app.command("submitted")
+def mark_submitted(
+    job_id: int = typer.Argument(..., help="READY_TO_SUBMIT Job ID you have sent/submitted yourself"),
+    comment: str = typer.Option("Submitted by human", "--comment", "-c"),
+) -> None:
+    """Confirm a prepared Gmail draft / apply pack was actually sent, moving the job to APPLIED."""
+    dispatcher = ApplicationDispatcher.from_settings()
+    job = dispatcher.mark_submitted(job_id, comment=comment)
+    console.print(f"[green]APPLIED[/green] Job #{job.id} ({job.company} — {job.title})")
 
 
 @app.command("inbox-sync")
@@ -330,10 +347,15 @@ def followups(days: int = typer.Option(7, "--days", "-d", help="Days since appli
 
 
 @app.command()
-def dashboard(port: int = typer.Option(8765, "--port", "-p", help="Local port for HITL Web UI")) -> None:
+def dashboard(
+    port: int = typer.Option(8765, "--port", "-p", help="Local port for HITL Web UI"),
+    host: str = typer.Option(
+        "127.0.0.1", "--host", help="Bind address (use 0.0.0.0 only inside Docker with a 127.0.0.1 port map)"
+    ),
+) -> None:
     """Launch the local Human-in-the-Loop Approval & Career CRM Web Dashboard."""
     console.print(f"[green]Starting HITL Dashboard at http://127.0.0.1:{port}[/green] (Ctrl+C to stop)")
-    serve_dashboard(port=port)
+    serve_dashboard(port=port, host=host)
 
 
 @app.command()

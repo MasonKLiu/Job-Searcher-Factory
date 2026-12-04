@@ -134,7 +134,11 @@ Copy-Item config\examples\stealth_blocklist.example.yaml data\profile\stealth_bl
 .venv\Scripts\jobfactory apply 16 --dry-run
 # 確認無誤後可建立 Gmail 草稿（預設）或加上 --send 正式寄出：
 # .venv\Scripts\jobfactory apply 16 --send
+
+# 建草稿或產出投遞包後職缺會停在 READY_TO_SUBMIT；你親自寄出／送出後再標記為已投遞：
+# .venv\Scripts\jobfactory submitted 16
 ```
+> 只有 `--send` 真正寄出或你執行 `submitted` 後，職缺才會進入 `APPLIED` 並開始 Follow-up 計時；`--dry-run` 不會改動 CRM。
 
 ### Step 4：收件匣監控、回信草稿與 Follow-up 提醒
 ```powershell
