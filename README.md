@@ -84,11 +84,9 @@ Dashboard 的「Agent 會議室」分頁可展開每場會議，看到每位角�
 git clone https://github.com/MasonKLiu/Job-Searcher-Factory.git
 cd Job-Searcher-Factory
 
-# 安裝核心 + 開發測試 + 職缺抓取套件
-uv sync --extra dev --extra discovery
-
-# 若需啟用 Gmail API 收發信與 Playwright ATS 輔助，再加上 execution：
-uv sync --extra dev --extra discovery --extra execution
+# 安裝全部功能（抓取、PDF、Gmail/Playwright、測試工具）
+uv sync --all-extras
+# 注意：uv sync 只保留你列出的 extra，只寫 --extra discovery 會把其他功能套件移除
 ```
 
 ### 3. 建立個人設定檔（純本地，已被 `.gitignore` 嚴格隔離）

@@ -183,3 +183,19 @@ def test_dashboard_shows_council_room_transcript() -> None:
     assert "評估會議" in html and "Senior AI Engineer" in html
     assert "fake-critic" in html and "缺在地經驗" in html
     assert "verdict-pursue" in html
+
+
+def test_role_prompts_pin_traditional_chinese() -> None:
+    db, job_id = _db_with_job()
+    seen: list[str] = []
+
+    class SpyRouter(FakeRouter):
+        def generate_structured(self, role, prompt, schema, *, system_prompt=""):
+            seen.append(system_prompt)
+            return super().generate_structured(role, prompt, schema, system_prompt=system_prompt)
+
+    council = Council(db=db, profile=load_yaml_file(EXAMPLE_PROFILE), router=SpyRouter(_eval_script("pursue", 78)))  # type: ignore[arg-type]
+    with db.session() as session:
+        job = session.get(JobRecord, job_id)
+    council.evaluate_job(job, baseline_score=72)
+    assert seen and all("Traditional Chinese" in s for s in seen)
