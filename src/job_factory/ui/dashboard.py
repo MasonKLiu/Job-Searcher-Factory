@@ -1,19 +1,34 @@
-"""Zero-dependency local HTTP Dashboard for Human-in-the-Loop approvals & Inbox CRM."""
+"""Apple Liquid Glass Local Web Dashboard for HITL Approvals, Inline PDF Preview & CRM."""
 
 from __future__ import annotations
 
-from html import escape
+import json
+import mimetypes
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from job_factory.core.config import FactorySettings
 from job_factory.core.db import Database, DocumentRecord, EmailRecord, JobRecord
 from job_factory.core.state_machine import JobStatus
+from job_factory.documents.renderer import DocumentFactory
 from job_factory.execution.dispatcher import ApplicationDispatcher
+
+UI_TEMPLATES_DIR = Path(__file__).parent / "templates"
+
+
+def _build_jinja_env() -> Environment:
+    return Environment(
+        loader=FileSystemLoader(str(UI_TEMPLATES_DIR)),
+        autoescape=select_autoescape(["html", "xml"]),
+    )
 
 
 def render_dashboard_html(db: Database) -> str:
-    """Render the local HITL Approval + CRM Dashboard HTML."""
+    """Render the Apple Liquid Glass HITL Approval + CRM Dashboard HTML."""
     with db.session() as session:
         pending = (
             session.query(JobRecord)
@@ -21,93 +36,72 @@ def render_dashboard_html(db: Database) -> str:
             .order_by(JobRecord.score.desc())
             .all()
         )
+        approved_and_applied = (
+            session.query(JobRecord)
+            .filter(
+                JobRecord.status.in_(
+                    [
+                        JobStatus.APPROVED.value,
+                        JobStatus.APPLIED.value,
+                        JobStatus.REPLIED.value,
+                        JobStatus.INTERVIEWING.value,
+                    ]
+                )
+            )
+            .order_by(JobRecord.updated_at.desc())
+            .limit(25)
+            .all()
+        )
         qualified = (
             session.query(JobRecord)
             .filter_by(status=JobStatus.QUALIFIED.value)
             .order_by(JobRecord.score.desc())
-            .limit(20)
+            .limit(24)
             .all()
         )
         emails = (
             session.query(EmailRecord)
             .order_by(EmailRecord.received_at.desc())
-            .limit(15)
+            .limit(20)
             .all()
         )
         docs_by_job: dict[int, list[DocumentRecord]] = {}
-        for d in session.query(DocumentRecord).all():
-            docs_by_job.setdefault(d.job_id, []).append(d)
+        for d in session.query(DocumentRecord).order_by(DocumentRecord.id.desc()).all():
+            existing = docs_by_job.setdefault(d.job_id, [])
+            # Keep the latest artifact per (doc_type, language)
+            if not any(x.doc_type == d.doc_type and x.language == d.language for x in existing):
+                existing.append(d)
 
-    pending_rows = []
-    for job in pending:
-        doc_links = ", ".join(escape(d.doc_type) for d in docs_by_job.get(job.id, [])) or "No docs"
-        pending_rows.append(
-            f"<tr><td>#{job.id}</td><td>{escape(job.market.upper())}</td>"
-            f"<td><strong>{job.score or 0:.1f}</strong></td>"
-            f"<td>{escape(job.company)}</td><td><a href='{escape(job.url)}' target='_blank'>{escape(job.title)}</a></td>"
-            f"<td>{doc_links}</td>"
-            f"<td><form method='post' action='/approve' style='display:inline'>"
-            f"<input type='hidden' name='job_id' value='{job.id}'/>"
-            f"<button class='btn-ok'>Approve</button></form> "
-            f"<form method='post' action='/skip' style='display:inline'>"
-            f"<input type='hidden' name='job_id' value='{job.id}'/>"
-            f"<button class='btn-skip'>Skip</button></form></td></tr>"
-        )
+        counts = {
+            "approved": sum(1 for j in approved_and_applied if j.status == JobStatus.APPROVED.value),
+            "applied": sum(1 for j in approved_and_applied if j.status != JobStatus.APPROVED.value),
+        }
 
-    qual_rows = [
-        f"<tr><td>#{j.id}</td><td>{escape(j.market.upper())}</td><td>{j.score or 0:.1f}</td>"
-        f"<td>{escape(j.company)}</td><td><a href='{escape(j.url)}' target='_blank'>{escape(j.title)}</a></td>"
-        f"<td>{escape(j.salary_raw or '-')}</td><td>{escape(j.score_rationale or '-')}</td></tr>"
-        for j in qualified
-    ]
+    env = _build_jinja_env()
+    template = env.get_template("dashboard.html")
+    return template.render(
+        pending=pending,
+        approved_and_applied=approved_and_applied,
+        qualified=qualified,
+        emails=emails,
+        docs_by_job=docs_by_job,
+        counts=counts,
+    )
 
-    email_rows = [
-        f"<tr><td>#{e.id}</td><td>{escape(e.classification)}</td><td>{escape(e.sender)}</td>"
-        f"<td>{escape(e.subject)}</td><td><pre>{escape((e.draft_reply or '-')[:400])}</pre></td></tr>"
-        for e in emails
-    ]
 
-    return f"""<!DOCTYPE html>
-<html lang="zh-Hant">
-<head>
-  <meta charset="UTF-8" />
-  <title>Job-Searcher-Factory — HITL Approval &amp; CRM</title>
-  <style>
-    body {{ font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; margin: 24px; background: #f8fafc; color: #0f172a; }}
-    h1 {{ margin-bottom: 4px; }}
-    .sub {{ color: #475569; margin-bottom: 20px; }}
-    h2 {{ margin-top: 26px; border-left: 4px solid #2563eb; padding-left: 10px; }}
-    table {{ width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }}
-    th, td {{ border: 1px solid #e2e8f0; padding: 8px 10px; text-align: left; font-size: 13px; vertical-align: top; }}
-    th {{ background: #f1f5f9; }}
-    .btn-ok {{ background: #16a34a; color: #fff; border: 0; padding: 5px 10px; border-radius: 4px; cursor: pointer; }}
-    .btn-skip {{ background: #64748b; color: #fff; border: 0; padding: 5px 10px; border-radius: 4px; cursor: pointer; }}
-    pre {{ white-space: pre-wrap; margin: 0; font-size: 12px; background: #f8fafc; padding: 6px; border-radius: 4px; }}
-  </style>
-</head>
-<body>
-  <h1>Job-Searcher-Factory Dashboard</h1>
-  <div class="sub">Human-in-the-Loop Approval Gate &amp; Career CRM (Japan Primary / Taiwan Backup)</div>
-
-  <h2>Pending Human Approval ({len(pending)})</h2>
-  <table>
-    <tr><th>ID</th><th>Market</th><th>Score</th><th>Company</th><th>Title</th><th>Audited Docs</th><th>Action</th></tr>
-    {"".join(pending_rows) or "<tr><td colspan='7'>No jobs pending approval. Run <code>jobfactory draft &lt;id&gt;</code> first.</td></tr>"}
-  </table>
-
-  <h2>Qualified Shortlist ({len(qualified)})</h2>
-  <table>
-    <tr><th>ID</th><th>Market</th><th>Score</th><th>Company</th><th>Title</th><th>Salary</th><th>Rationale</th></tr>
-    {"".join(qual_rows) or "<tr><td colspan='7'>No qualified jobs yet.</td></tr>"}
-  </table>
-
-  <h2>Inbox &amp; Draft Replies ({len(emails)})</h2>
-  <table>
-    <tr><th>ID</th><th>Category</th><th>From</th><th>Subject</th><th>Suggested Reply Draft</th></tr>
-    {"".join(email_rows) or "<tr><td colspan='5'>No inbound emails synced yet.</td></tr>"}
-  </table>
-</body>
-</html>"""
+def resolve_safe_document_path(db: Database, doc_id: int, allowed_root: Path = Path("data/outputs")) -> Path | None:
+    """Resolve a DocumentRecord path safely, preventing any path traversal outside data/outputs."""
+    with db.session() as session:
+        doc = session.get(DocumentRecord, doc_id)
+        if doc is None:
+            return None
+        candidate = Path(doc.file_path).resolve()
+    root_resolved = allowed_root.resolve()
+    try:
+        candidate.relative_to(root_resolved)
+    except ValueError:
+        return None
+    return candidate if candidate.exists() and candidate.is_file() else None
 
 
 def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -> None:
@@ -116,9 +110,50 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
     db = Database(cfg.factory_db_path)
     db.init_db()
     dispatcher = ApplicationDispatcher.from_settings(cfg)
+    doc_factory = DocumentFactory.from_settings(cfg)
 
     class Handler(BaseHTTPRequestHandler):
+        def _send_json(self, payload: dict[str, Any], status: int = 200) -> None:
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _read_body_dict(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8") if length > 0 else ""
+            ctype = self.headers.get("Content-Type", "")
+            if "application/json" in ctype and raw:
+                return dict(json.loads(raw))
+            parsed = parse_qs(raw)
+            return {k: v[0] for k, v in parsed.items() if v}
+
         def do_GET(self) -> None:
+            if self.path.startswith("/api/docs/"):
+                doc_id_str = self.path.removeprefix("/api/docs/").split("?", 1)[0]
+                if not doc_id_str.isdigit():
+                    self._send_json({"ok": False, "error": "Invalid doc id"}, status=400)
+                    return
+                file_path = resolve_safe_document_path(db, int(doc_id_str))
+                if file_path is None:
+                    self._send_json({"ok": False, "error": "Document not found"}, status=404)
+                    return
+                data = file_path.read_bytes()
+                mime, _ = mimetypes.guess_type(str(file_path))
+                if file_path.suffix.lower() == ".md":
+                    mime = "text/plain; charset=utf-8"
+                elif file_path.suffix.lower() == ".pdf":
+                    mime = "application/pdf"
+                self.send_response(200)
+                self.send_header("Content-Type", mime or "application/octet-stream")
+                self.send_header("Content-Disposition", f'inline; filename="{file_path.name}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
             body = render_dashboard_html(db).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -127,18 +162,58 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
             self.wfile.write(body)
 
         def do_POST(self) -> None:
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length).decode("utf-8")
-            params = parse_qs(raw)
-            job_id = int(params.get("job_id", ["0"])[0])
-            if job_id > 0:
-                if self.path == "/approve":
-                    dispatcher.approve_job(job_id)
-                elif self.path == "/skip":
-                    dispatcher.skip_job(job_id)
-            self.send_response(303)
-            self.send_header("Location", "/")
-            self.end_headers()
+            try:
+                data = self._read_body_dict()
+                job_id = int(data.get("job_id", 0))
+                if job_id <= 0:
+                    self._send_json({"ok": False, "error": "Missing job_id"}, status=400)
+                    return
+
+                if self.path in ("/api/approve", "/approve"):
+                    dispatcher.approve_job(job_id, comment="Approved via Web Dashboard")
+                    self._send_json({"ok": True, "job_id": job_id, "status": "approved"})
+                    return
+                if self.path in ("/api/skip", "/skip"):
+                    dispatcher.skip_job(job_id, comment="Skipped via Web Dashboard")
+                    self._send_json({"ok": True, "job_id": job_id, "status": "skipped"})
+                    return
+                if self.path == "/api/draft":
+                    lang = str(data.get("lang") or "").strip() or None
+                    res = doc_factory.generate_for_job(
+                        job_id=job_id,
+                        language_override=lang,
+                        use_llm=False,
+                        render_pdf=True,
+                    )
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "job_id": job_id,
+                            "audit_passed": res.audit.passed,
+                            "language": res.package.language,
+                        }
+                    )
+                    return
+                if self.path == "/api/apply":
+                    res = dispatcher.dispatch(
+                        job_id=job_id,
+                        send_email_live=bool(data.get("send", False)),
+                        dry_run=bool(data.get("dry_run", False)),
+                    )
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "job_id": job_id,
+                            "channel": res.channel,
+                            "mode": res.mode,
+                            "artifact_path": res.artifact_path,
+                        }
+                    )
+                    return
+
+                self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
 
         def log_message(self, format: str, *args: object) -> None:
             return

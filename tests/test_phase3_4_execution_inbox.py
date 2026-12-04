@@ -16,7 +16,7 @@ from job_factory.execution.dispatcher import ApplicationDispatcher, ApprovalRequ
 from job_factory.execution.gmail_client import GmailClient
 from job_factory.inbox.comms_agent import CommsAgent
 from job_factory.inbox.watcher import InboxWatcher
-from job_factory.ui.dashboard import render_dashboard_html
+from job_factory.ui.dashboard import render_dashboard_html, resolve_safe_document_path
 
 EXAMPLE_BLOCKLIST = Path("config/examples/stealth_blocklist.example.yaml")
 
@@ -171,7 +171,40 @@ def test_comms_agent_triage_and_inbox_watcher_crm_sync() -> None:
     assert followups[0].company == "Meetsmore"
     assert followups[0].days_since_applied >= 10
 
-    # Check Dashboard renders without error
+    # Check Apple Liquid Glass Dashboard renders without error
     html = render_dashboard_html(db)
-    assert "Job-Searcher-Factory Dashboard" in html
+    assert "Job-Searcher-Factory" in html
+    assert "previewDrawer" in html
     assert "Synspective" in html
+
+
+def test_dashboard_document_preview_blocks_path_traversal(tmp_path: Path) -> None:
+    db = Database(Path(":memory:"))
+    db.init_db()
+    safe_dir = tmp_path / "outputs"
+    safe_dir.mkdir()
+    good_pdf = safe_dir / "cv.pdf"
+    good_pdf.write_bytes(b"%PDF-1.4 ok")
+
+    secret_file = tmp_path / "secret.txt"
+    secret_file.write_text("top-secret", encoding="utf-8")
+
+    with db.session() as session:
+        job = JobRecord(
+            dedup_hash="sec1", source="test", market="jp", company="SafeCo",
+            title="Engineer", url="https://example.com",
+        )
+        session.add(job)
+        session.flush()
+        d_ok = DocumentRecord(
+            job_id=job.id, doc_type="ats_cv", language="en", file_path=str(good_pdf), audit_passed=True
+        )
+        d_bad = DocumentRecord(
+            job_id=job.id, doc_type="ats_cv", language="en", file_path=str(secret_file), audit_passed=True
+        )
+        session.add_all([d_ok, d_bad])
+        session.commit()
+        ok_id, bad_id = d_ok.id, d_bad.id
+
+    assert resolve_safe_document_path(db, ok_id, allowed_root=safe_dir) == good_pdf.resolve()
+    assert resolve_safe_document_path(db, bad_id, allowed_root=safe_dir) is None

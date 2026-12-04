@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job-Searcher-Factory — Career-Ops Studio</title>
+  <style>
+    /* =========================================================================
+       Apple Liquid Glass Design System (grounded in D:\MasonAI\Fullend):
+       - emilkowalski/apple-design (instant response, fluid springs, symmetric paths)
+       - VoltAgent/apple DESIGN.md (SF Pro typography, #0071e3 Action Blue, 18px radii)
+       - macOS Tahoe Liquid Glass (translucent blur + specular top highlight)
+       ========================================================================= */
+    :root {
+      --apple-blue: #0071e3;
+      --apple-blue-hover: #0077ed;
+      --apple-green: #1d9a48;
+      --apple-orange: #d97706;
+      --apple-red: #d92d20;
+      --ink: #1d1d1f;
+      --ink-secondary: #515154;
+      --ink-muted: #86868b;
+      --glass-bg: rgba(255, 255, 255, 0.72);
+      --glass-bg-strong: rgba(255, 255, 255, 0.86);
+      --glass-border: rgba(255, 255, 255, 0.74);
+      --glass-hairline: rgba(15, 23, 42, 0.08);
+      --glass-shadow: 0 20px 50px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --glass-shadow-hover: 0 26px 64px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-pill: 9999px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Microsoft JhengHei", "Yu Gothic", sans-serif;
+      color: var(--ink);
+      min-height: 100vh;
+      background: #eef2f7;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Soft Ambient macOS Aurora Background */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(125, 195, 255, 0.34), transparent 42%),
+        radial-gradient(circle at 86% 18%, rgba(196, 181, 253, 0.30), transparent 44%),
+        radial-gradient(circle at 52% 88%, rgba(167, 243, 208, 0.24), transparent 46%),
+        linear-gradient(180deg, #f5f7fb 0%, #eaeff7 100%);
+    }
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(72px);
+      opacity: 0.45;
+      pointer-events: none;
+      animation: orbFloat 18s ease-in-out infinite alternate;
+    }
+    .orb-1 { width: 420px; height: 420px; background: #93c5fd; top: -110px; left: -60px; }
+    .orb-2 { width: 380px; height: 380px; background: #c4b5fd; top: 10%; right: -80px; animation-delay: -6s; }
+    .orb-3 { width: 340px; height: 340px; background: #a7f3d0; bottom: -100px; left: 38%; animation-delay: -12s; }
+
+    @keyframes orbFloat {
+      from { transform: translate3d(0, 0, 0) scale(1); }
+      to { transform: translate3d(32px, 24px, 0) scale(1.08); }
+    }
+
+    /* Sticky macOS Liquid Glass Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(28px) saturate(1.55);
+      -webkit-backdrop-filter: blur(28px) saturate(1.55);
+      background: rgba(255, 255, 255, 0.72);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 4px 24px rgba(15, 23, 42, 0.04);
+    }
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .traffic-lights {
+      display: flex;
+      gap: 6px;
+    }
+    .dot { width: 11px; height: 11px; border-radius: 50%; }
+    .dot-r { background: #ff5f57; }
+    .dot-y { background: #febc2e; }
+    .dot-g { background: #28c840; }
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+      letter-spacing: -0.01em;
+    }
+
+    /* Apple Segmented Control */
+    .segmented {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      background: rgba(15, 23, 42, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      gap: 2px;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      padding: 7px 15px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: background 220ms var(--ease-fluid), color 220ms var(--ease-fluid), transform 100ms ease-out, box-shadow 220ms var(--ease-fluid);
+    }
+    .seg-btn:active { transform: scale(0.97); }
+    .seg-btn.active {
+      background: #fff;
+      color: var(--ink);
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 26px 24px 80px;
+    }
+
+    /* KPI Glass Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-bottom: 26px;
+    }
+    .kpi-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(1.4);
+      -webkit-backdrop-filter: blur(24px) saturate(1.4);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--glass-shadow);
+      animation: cardReveal 520ms var(--ease-fluid) both;
+      transition: transform 240ms var(--ease-fluid), box-shadow 240ms var(--ease-fluid);
+    }
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--glass-shadow-hover);
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+    }
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+    }
+    .kpi-pill {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(0, 113, 227, 0.1);
+      color: var(--apple-blue);
+      font-weight: 500;
+    }
+
+    /* Glass Sections */
+    .section {
+      margin-bottom: 28px;
+      animation: cardReveal 580ms var(--ease-fluid) both;
+    }
+    .section.hidden { display: none; }
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 0 4px;
+    }
+    .section-head h2 {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.025em;
+    }
+    .section-head span {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    /* Job Cards Grid */
+    .cards-stack {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(390px, 1fr));
+      gap: 16px;
+    }
+    .job-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(26px) saturate(1.45);
+      -webkit-backdrop-filter: blur(26px) saturate(1.45);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      box-shadow: var(--glass-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 240ms var(--ease-fluid), box-shadow 240ms var(--ease-fluid), background 240ms var(--ease-fluid);
+      animation: cardReveal 520ms var(--ease-fluid) both;
+    }
+    .job-card:hover {
+      transform: translateY(-3px);
+      background: var(--glass-bg-strong);
+      box-shadow: var(--glass-shadow-hover);
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      letter-spacing: 0.01em;
+    }
+    .badge-jp { background: rgba(0, 113, 227, 0.12); color: #005bb5; }
+    .badge-tw { background: rgba(16, 185, 129, 0.14); color: #047857; }
+    .badge-uk { background: rgba(139, 92, 246, 0.14); color: #6d28d9; }
+    .badge-status { background: rgba(15, 23, 42, 0.07); color: var(--ink-secondary); }
+    .badge-approved { background: rgba(29, 154, 72, 0.15); color: #15803d; }
+    .badge-applied { background: rgba(0, 113, 227, 0.16); color: #005bb5; }
+
+    .score-ring {
+      font-size: 15px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(135deg, rgba(0, 113, 227, 0.14), rgba(56, 189, 248, 0.18));
+      color: var(--apple-blue);
+      white-space: nowrap;
+    }
+
+    .company-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+    .job-title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.3;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .job-title:hover { color: var(--apple-blue); }
+
+    .meta-line {
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+      line-height: 1.45;
+    }
+
+    /* Document Preview Chips */
+    .doc-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .doc-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(0, 113, 227, 0.22);
+      background: rgba(255, 255, 255, 0.78);
+      color: var(--apple-blue);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 100ms ease-out, background 180ms var(--ease-fluid), box-shadow 180ms var(--ease-fluid);
+    }
+    .doc-chip:hover {
+      background: rgba(0, 113, 227, 0.1);
+      box-shadow: 0 4px 12px rgba(0, 113, 227, 0.12);
+    }
+    .doc-chip:active { transform: scale(0.96); }
+
+    /* Action Buttons (Apple Pill Style + Instant Press) */
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--glass-hairline);
+      margin-top: auto;
+    }
+    .btn {
+      border: 0;
+      border-radius: var(--radius-pill);
+      padding: 8px 15px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 100ms ease-out, background 180ms var(--ease-fluid), opacity 180ms ease;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.55; cursor: wait; }
+    .btn-primary { background: var(--apple-blue); color: #fff; }
+    .btn-primary:hover { background: var(--apple-blue-hover); }
+    .btn-approve { background: var(--apple-green); color: #fff; }
+    .btn-approve:hover { background: #15803d; }
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--ink);
+      border: 1px solid rgba(15, 23, 42, 0.1);
+    }
+    .btn-glass:hover { background: #fff; }
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-muted);
+    }
+    .btn-ghost:hover { color: var(--ink); background: rgba(15, 23, 42, 0.05); }
+
+    /* Inbox Table Card */
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(26px) saturate(1.45);
+      -webkit-backdrop-filter: blur(26px) saturate(1.45);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--glass-shadow);
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      padding: 12px 16px;
+      text-align: left;
+      font-size: 13px;
+      border-bottom: 1px solid var(--glass-hairline);
+      vertical-align: top;
+    }
+    th {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+      background: rgba(255, 255, 255, 0.45);
+    }
+    pre.reply-box {
+      white-space: pre-wrap;
+      font-family: inherit;
+      font-size: 12.5px;
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid var(--glass-hairline);
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      max-height: 160px;
+      overflow-y: auto;
+    }
+
+    /* Slide-Over Preview Drawer (Symmetric Right-In / Right-Out) */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 42, 0.28);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 280ms var(--ease-fluid);
+    }
+    .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .drawer {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      bottom: 12px;
+      width: min(820px, calc(100vw - 24px));
+      z-index: 90;
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(36px) saturate(1.6);
+      -webkit-backdrop-filter: blur(36px) saturate(1.6);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      border-radius: 22px;
+      box-shadow: 0 32px 80px rgba(15, 23, 42, 0.24), inset 0 1px 0 #fff;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translate3d(106%, 0, 0);
+      transition: transform 380ms var(--ease-fluid);
+    }
+    .drawer.open { transform: translate3d(0, 0, 0); }
+
+    .drawer-header {
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--glass-hairline);
+      background: rgba(255, 255, 255, 0.65);
+    }
+    .drawer-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
+    .drawer-body {
+      flex: 1;
+      overflow: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+    }
+    .pdf-frame {
+      width: 100%;
+      height: 100%;
+      min-height: 75vh;
+      border: 1px solid var(--glass-hairline);
+      border-radius: 12px;
+      background: #fff;
+    }
+    .text-preview {
+      white-space: pre-wrap;
+      font-family: "SF Mono", Consolas, "Microsoft JhengHei", monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid var(--glass-hairline);
+      border-radius: 14px;
+      padding: 18px 20px;
+      color: var(--ink);
+    }
+
+    /* Apple Floating Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      z-index: 120;
+      transform: translate3d(-50%, 24px, 0);
+      opacity: 0;
+      pointer-events: none;
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      background: rgba(29, 29, 31, 0.88);
+      backdrop-filter: blur(18px);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+      transition: transform 280ms var(--ease-fluid), opacity 240ms var(--ease-fluid);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translate3d(-50%, 0, 0);
+    }
+
+    @keyframes cardReveal {
+      from { opacity: 0; transform: translate3d(0, 14px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="traffic-lights">
+          <span class="dot dot-r"></span>
+          <span class="dot dot-y"></span>
+          <span class="dot dot-g"></span>
+        </div>
+        <div>
+          <h1>Job-Searcher-Factory</h1>
+          <div class="brand-sub">Stealth Career-Ops Studio · Japan Primary / Taiwan Backup</div>
+        </div>
+      </div>
+
+      <nav class="segmented" aria-label="View filter">
+        <button class="seg-btn active" data-tab="all" onclick="switchTab('all', this)">總覽 All</button>
+        <button class="seg-btn" data-tab="pending" onclick="switchTab('pending', this)">待審批 ({{ pending|length }})</button>
+        <button class="seg-btn" data-tab="approved" onclick="switchTab('approved', this)">已核准／已投 ({{ approved_and_applied|length }})</button>
+        <button class="seg-btn" data-tab="qualified" onclick="switchTab('qualified', this)">高分清單 ({{ qualified|length }})</button>
+        <button class="seg-btn" data-tab="inbox" onclick="switchTab('inbox', this)">收件回信 ({{ emails|length }})</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Row -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">待人類審批 Pending</div>
+        <div class="kpi-value">{{ pending|length }}</div>
+        <span class="kpi-pill">HITL Gate Enforced</span>
+      </div>
+      <div class="kpi-card" style="animation-delay: 60ms">
+        <div class="kpi-label">高分推薦 Qualified</div>
+        <div class="kpi-value">{{ qualified|length }}</div>
+        <span class="kpi-pill">JP Primary · TW Backup</span>
+      </div>
+      <div class="kpi-card" style="animation-delay: 120ms">
+        <div class="kpi-label">已核准待投 Approved</div>
+        <div class="kpi-value">{{ counts.approved }}</div>
+        <span class="kpi-pill">Ready to Dispatch</span>
+      </div>
+      <div class="kpi-card" style="animation-delay: 180ms">
+        <div class="kpi-label">已投遞／面試 Applied</div>
+        <div class="kpi-value">{{ counts.applied }}</div>
+        <span class="kpi-pill">Tracked in CRM</span>
+      </div>
+      <div class="kpi-card" style="animation-delay: 240ms">
+        <div class="kpi-label">已同步回信 Inbox</div>
+        <div class="kpi-value">{{ emails|length }}</div>
+        <span class="kpi-pill">Auto-Triaged</span>
+      </div>
+    </div>
+
+    <!-- 1. Pending Human Approval -->
+    <section class="section" data-section="pending">
+      <div class="section-head">
+        <h2>待審批佇列 · Pending Approval</h2>
+        <span>點選文件可直接在網頁內預覽 PDF 與申請信，確認無誤再點 Approve</span>
+      </div>
+      {% if pending %}
+      <div class="cards-stack">
+        {% for job in pending %}
+        <article class="job-card" style="animation-delay: {{ loop.index0 * 45 }}ms">
+          <div class="card-top">
+            <div class="badges">
+              <span class="badge badge-{{ job.market }}">{{ job.market|upper }}</span>
+              <span class="badge badge-status">#{{ job.id }}</span>
+              <span class="badge badge-status">{{ job.visa_sponsorship }} / {{ job.language_requirement }}</span>
+            </div>
+            <div class="score-ring">{{ "%.1f"|format(job.score or 0) }}</div>
+          </div>
+          <div>
+            <div class="company-name">{{ job.company }}</div>
+            <a class="job-title" href="{{ job.url }}" target="_blank" rel="noopener">{{ job.title }}</a>
+          </div>
+          <div class="meta-line">
+            {% if job.salary_raw %}<strong>{{ job.salary_raw }}</strong> · {% endif %}
+            {{ job.score_rationale or "Audited and ready for human review." }}
+          </div>
+          <div class="doc-chips">
+            {% for doc in docs_by_job.get(job.id, []) %}
+            <button class="doc-chip" onclick="openDocPreview({{ doc.id }}, '{{ doc.doc_type }} ({{ doc.language|upper }})', '{{ 'pdf' if doc.file_path.endswith('.pdf') else 'text' }}')">
+              {{ "📄" if doc.file_path.endswith(".pdf") else "✉️" }} {{ doc.doc_type }} ({{ doc.language|upper }})
+            </button>
+            {% endfor %}
+          </div>
+          <div class="actions">
+            <button class="btn btn-approve" onclick="runAction('/api/approve', {job_id: {{ job.id }}}, this, '已核准 Job #{{ job.id }}')">✓ Approve</button>
+            <button class="btn btn-glass" onclick="runAction('/api/draft', {job_id: {{ job.id }}, lang: 'ja'}, this, '已重產日本雙檔 PDF')">🇯🇵 產日文雙檔</button>
+            <button class="btn btn-ghost" onclick="runAction('/api/skip', {job_id: {{ job.id }}}, this, '已略過 Job #{{ job.id }}')">Skip</button>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="glass-panel" style="padding: 20px; color: var(--ink-muted); font-size: 13.5px;">
+        目前沒有待審批職缺。可在下方「高分推薦清單」直接點選一鍵生成履歷草稿。
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- 2. Approved & Applied (One-Click Dispatch!) -->
+    <section class="section" data-section="approved">
+      <div class="section-head">
+        <h2>已核准與已投遞 · Approved &amp; Applied</h2>
+        <span>Approved 職缺可一鍵觸發投遞（建立 Gmail 草稿或產出 Assisted Apply Pack）</span>
+      </div>
+      {% if approved_and_applied %}
+      <div class="cards-stack">
+        {% for job in approved_and_applied %}
+        <article class="job-card" style="animation-delay: {{ loop.index0 * 45 }}ms">
+          <div class="card-top">
+            <div class="badges">
+              <span class="badge badge-{{ job.market }}">{{ job.market|upper }}</span>
+              <span class="badge {{ 'badge-approved' if job.status == 'approved' else 'badge-applied' }}">{{ job.status|upper }}</span>
+              <span class="badge badge-status">#{{ job.id }}</span>
+            </div>
+            <div class="score-ring">{{ "%.1f"|format(job.score or 0) }}</div>
+          </div>
+          <div>
+            <div class="company-name">{{ job.company }}</div>
+            <a class="job-title" href="{{ job.url }}" target="_blank" rel="noopener">{{ job.title }}</a>
+          </div>
+          <div class="doc-chips">
+            {% for doc in docs_by_job.get(job.id, []) %}
+            <button class="doc-chip" onclick="openDocPreview({{ doc.id }}, '{{ doc.doc_type }} ({{ doc.language|upper }})', '{{ 'pdf' if doc.file_path.endswith('.pdf') else 'text' }}')">
+              {{ "📄" if doc.file_path.endswith(".pdf") else "✉️" }} {{ doc.doc_type }} ({{ doc.language|upper }})
+            </button>
+            {% endfor %}
+          </div>
+          <div class="actions">
+            {% if job.status == 'approved' %}
+            <button class="btn btn-primary" onclick="runApply({{ job.id }}, this)">🚀 一鍵投遞 (Safe Pack / Draft)</button>
+            {% else %}
+            <a class="btn btn-glass" href="{{ job.url }}" target="_blank" rel="noopener" style="text-decoration:none;">開啟原職缺頁面 ↗</a>
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="glass-panel" style="padding: 20px; color: var(--ink-muted); font-size: 13.5px;">
+        尚未有已核准或已投遞之職缺。
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- 3. Qualified Shortlist (One-Click Draft!) -->
+    <section class="section" data-section="qualified">
+      <div class="section-head">
+        <h2>高分推薦清單 · Qualified Shortlist</h2>
+        <span>點選語系按鈕即可即時生成合規 PDF 履歷與申請信並進入審批佇列</span>
+      </div>
+      {% if qualified %}
+      <div class="cards-stack">
+        {% for job in qualified %}
+        <article class="job-card" style="animation-delay: {{ loop.index0 * 35 }}ms">
+          <div class="card-top">
+            <div class="badges">
+              <span class="badge badge-{{ job.market }}">{{ job.market|upper }}</span>
+              <span class="badge badge-status">#{{ job.id }}</span>
+              <span class="badge badge-status">{{ job.visa_sponsorship }} / {{ job.language_requirement }}</span>
+            </div>
+            <div class="score-ring">{{ "%.1f"|format(job.score or 0) }}</div>
+          </div>
+          <div>
+            <div class="company-name">{{ job.company }}</div>
+            <a class="job-title" href="{{ job.url }}" target="_blank" rel="noopener">{{ job.title }}</a>
+          </div>
+          <div class="meta-line">
+            {% if job.salary_raw %}<strong>{{ job.salary_raw }}</strong> · {% endif %}
+            {{ job.score_rationale or "-" }}
+          </div>
+          <div class="actions">
+            {% if job.market == 'jp' %}
+            <button class="btn btn-primary" onclick="runAction('/api/draft', {job_id: {{ job.id }}, lang: 'en'}, this, '已生成英文 ATS CV PDF')">✨ Draft EN</button>
+            <button class="btn btn-glass" onclick="runAction('/api/draft', {job_id: {{ job.id }}, lang: 'ja'}, this, '已生成日本履歴書+職務経歴書 PDF')">🇯🇵 Draft JP 雙檔</button>
+            {% else %}
+            <button class="btn btn-primary" onclick="runAction('/api/draft', {job_id: {{ job.id }}, lang: 'zh_tw'}, this, '已生成繁中履歷 PDF')">🇹🇼 Draft 繁中</button>
+            <button class="btn btn-glass" onclick="runAction('/api/draft', {job_id: {{ job.id }}, lang: 'en'}, this, '已生成英文 ATS CV PDF')">✨ Draft EN</button>
+            {% endif %}
+            <button class="btn btn-ghost" onclick="runAction('/api/skip', {job_id: {{ job.id }}}, this, '已略過 Job #{{ job.id }}')">Skip</button>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="glass-panel" style="padding: 20px; color: var(--ink-muted); font-size: 13.5px;">
+        目前沒有待處理的高分職缺。請執行 <code>jobfactory discover</code> 與 <code>jobfactory score</code>。
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- 4. Inbox & Reply Drafts -->
+    <section class="section" data-section="inbox">
+      <div class="section-head">
+        <h2>收件匣與多語回信草稿 · Inbox CRM</h2>
+        <span>Gmail 同步後會自動分類面試邀約／測驗／婉拒並起草敬語回覆</span>
+      </div>
+      <div class="glass-panel">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th>From</th>
+              <th>Subject</th>
+              <th>Suggested Reply Draft</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% if emails %}
+            {% for em in emails %}
+            <tr>
+              <td><span class="badge badge-status">{{ em.classification }}</span></td>
+              <td>{{ em.sender }}</td>
+              <td><strong>{{ em.subject }}</strong></td>
+              <td>
+                {% if em.draft_reply %}
+                <pre class="reply-box">{{ em.draft_reply }}</pre>
+                <button class="btn btn-glass" style="margin-top:6px;" onclick="copyText({{ em.draft_reply|tojson }})">複製回信草稿</button>
+                {% else %}
+                <span style="color: var(--ink-muted);">不需回覆</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+            {% else %}
+            <tr>
+              <td colspan="4" style="color: var(--ink-muted); padding: 20px;">
+                尚未同步收件匣。設定 Gmail OAuth 後執行 <code>jobfactory inbox-sync</code> 即可自動匯入。
+              </td>
+            </tr>
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Slide-Over Liquid Glass Preview Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
+  <aside id="previewDrawer" class="drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div id="drawerTitle" class="drawer-title">Document Preview</div>
+      <div style="display:flex; gap:8px;">
+        <button id="drawerCopyBtn" class="btn btn-glass" style="display:none;" onclick="copyDrawerText()">複製內文</button>
+        <a id="drawerOpenNew" class="btn btn-glass" href="#" target="_blank" style="text-decoration:none; display:none;">新分頁開啟 ↗</a>
+        <button class="btn btn-primary" onclick="closeDrawer()">關閉</button>
+      </div>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let currentDrawerText = "";
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll(".section").forEach(sec => {
+        if (tab === "all" || sec.dataset.section === tab) {
+          sec.classList.remove("hidden");
+        } else {
+          sec.classList.add("hidden");
+        }
+      });
+    }
+
+    async function openDocPreview(docId, title, kind) {
+      const drawer = document.getElementById("previewDrawer");
+      const backdrop = document.getElementById("drawerBackdrop");
+      const body = document.getElementById("drawerBody");
+      const copyBtn = document.getElementById("drawerCopyBtn");
+      const openNew = document.getElementById("drawerOpenNew");
+      document.getElementById("drawerTitle").textContent = title;
+      currentDrawerText = "";
+
+      const url = `/api/docs/${docId}`;
+      openNew.href = url;
+      openNew.style.display = "inline-flex";
+
+      if (kind === "pdf") {
+        copyBtn.style.display = "none";
+        body.innerHTML = `<iframe class="pdf-frame" src="${url}"></iframe>`;
+      } else {
+        copyBtn.style.display = "inline-flex";
+        body.innerHTML = `<div class="text-preview">Loading...</div>`;
+        try {
+          const resp = await fetch(url);
+          const txt = await resp.text();
+          currentDrawerText = txt;
+          body.innerHTML = "";
+          const pre = document.createElement("div");
+          pre.className = "text-preview";
+          pre.textContent = txt;
+          body.appendChild(pre);
+        } catch (err) {
+          body.innerHTML = `<div class="text-preview">無法載入檔案：${err}</div>`;
+        }
+      }
+
+      backdrop.classList.add("open");
+      drawer.classList.add("open");
+      drawer.setAttribute("aria-hidden", "false");
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawerBackdrop").classList.remove("open");
+      const drawer = document.getElementById("previewDrawer");
+      drawer.classList.remove("open");
+      drawer.setAttribute("aria-hidden", "true");
+    }
+
+    function copyDrawerText() {
+      if (!currentDrawerText) return;
+      copyText(currentDrawerText);
+    }
+
+    async function copyText(txt) {
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast("已複製到剪貼簿 ✓");
+      } catch {
+        showToast("複製失敗，請手動選取");
+      }
+    }
+
+    async function runAction(endpoint, payload, btn, successMsg) {
+      const original = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = "處理中...";
+      try {
+        const resp = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast("錯誤：" + (data.error || resp.statusText));
+          btn.disabled = false;
+          btn.innerHTML = original;
+          return;
+        }
+        showToast(successMsg);
+        setTimeout(() => window.location.reload(), 650);
+      } catch (err) {
+        showToast("請求失敗：" + err);
+        btn.disabled = false;
+        btn.innerHTML = original;
+      }
+    }
+
+    async function runApply(jobId, btn) {
+      const original = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = "派送中...";
+      try {
+        const resp = await fetch("/api/apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ job_id: jobId, dry_run: false, send: false }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showToast("投遞失敗：" + (data.error || resp.statusText));
+          btn.disabled = false;
+          btn.innerHTML = original;
+          return;
+        }
+        showToast(`已派送 (${data.channel} / ${data.mode}) ✓`);
+        setTimeout(() => window.location.reload(), 800);
+      } catch (err) {
+        showToast("請求失敗：" + err);
+        btn.disabled = false;
+        btn.innerHTML = original;
+      }
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeDrawer();
+    });
+  </script>
+</body>
+</html>
