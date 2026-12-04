@@ -6,6 +6,8 @@ thresholds:
   qualify_min_score: 70      # >= 70 enters recommended shortlist
   auto_draft_min_score: 82   # >= 82 auto-generates tailored resume/letter draft (still requires approval to send!)
   llm_rescore_min_baseline: 40  # only jobs with a rule score >= this are re-scored by an LLM (saves quota)
+  council_min_baseline: 60      # jobs scoring >= this get a full Agent Council evaluation meeting
+  council_max_jobs_per_run: 8   # cap meetings per autopilot run (each meeting ~6 LLM calls)
 
 weights:
   technical_match: 0.35      # Next.js, TypeScript, Go, Python, Rust, .NET, LLM/MCP/RAG/Agents

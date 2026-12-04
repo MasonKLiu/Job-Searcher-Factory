@@ -21,6 +21,7 @@ from job_factory.core.config import (
     load_region_rules,
 )
 from job_factory.core.db import Database, DocumentRecord, JobRecord
+from job_factory.core.providers import LLMRouter
 from job_factory.core.state_machine import JobStatus
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -58,6 +59,8 @@ class DraftGenerationResult:
     output_dir: Path
     artifacts: list[GeneratedArtifact] = field(default_factory=list)
     audit: AuditReport = field(default_factory=lambda: AuditReport(passed=True))
+    council_session_id: str = ""
+    council_verdict: str = ""
 
 
 def find_browser_executable() -> Path | None:
@@ -121,7 +124,9 @@ class DocumentFactory:
         tailor_agent: TailorAgent,
         auditor_agent: AuditorAgent | None = None,
         output_root: Path = Path("data/outputs/applications"),
+        council: Any | None = None,
     ) -> None:
+        self.council = council  # agents.council.Council (optional write meeting)
         self.db = db
         self.profile = profile
         self.tailor_agent = tailor_agent
@@ -139,7 +144,10 @@ class DocumentFactory:
         db.init_db()
         profile = load_master_profile(cfg)
         tailor = TailorAgent.from_settings(cfg)
-        return cls(db=db, profile=profile, tailor_agent=tailor)
+        from job_factory.agents.council import Council  # local: avoid import cycle
+
+        council = Council(db=db, profile=profile, router=LLMRouter(cfg))
+        return cls(db=db, profile=profile, tailor_agent=tailor, council=council)
 
     def generate_for_job(
         self,
@@ -148,6 +156,7 @@ class DocumentFactory:
         language_override: str | None = None,
         use_llm: bool = True,
         render_pdf: bool = True,
+        use_council: bool = False,
     ) -> DraftGenerationResult:
         with self.db.session() as session:
             job = session.get(JobRecord, job_id)
@@ -160,6 +169,13 @@ class DocumentFactory:
                 use_llm=use_llm,
             )
             region_rules = load_region_rules(job.market)
+
+            council_sid, council_verdict = "", ""
+            if use_council and use_llm and self.council is not None and self.council.is_available("write"):
+                outcome = self.council.refine_package(job, package)
+                council_sid, council_verdict = outcome.session_id, outcome.verdict
+                if outcome.package is not None:
+                    package = outcome.package
 
             folder_name = f"job_{job.id}_{_slugify(job.company)}_{package.language}"
             out_dir = self.output_root / folder_name
@@ -263,6 +279,8 @@ class DocumentFactory:
 
             session.commit()
             return DraftGenerationResult(
+                council_session_id=council_sid,
+                council_verdict=council_verdict,
                 package=package,
                 output_dir=out_dir,
                 artifacts=artifacts,

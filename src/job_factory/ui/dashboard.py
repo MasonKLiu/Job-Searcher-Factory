@@ -13,8 +13,15 @@ from urllib.parse import urlparse
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from job_factory.agents.council import ROLES
 from job_factory.core.config import FactorySettings
-from job_factory.core.db import Database, DocumentRecord, EmailRecord, JobRecord
+from job_factory.core.db import (
+    CouncilSessionRecord,
+    Database,
+    DocumentRecord,
+    EmailRecord,
+    JobRecord,
+)
 from job_factory.core.state_machine import JobStatus
 from job_factory.documents.renderer import DocumentFactory
 from job_factory.execution.dispatcher import ApplicationDispatcher
@@ -27,6 +34,65 @@ def _build_jinja_env() -> Environment:
         loader=FileSystemLoader(str(UI_TEMPLATES_DIR)),
         autoescape=select_autoescape(["html", "xml"]),
     )
+
+
+MEETING_LABELS = {"evaluate": "評估會議", "write": "寫作會議", "reply": "回信會議"}
+KIND_LABELS = {
+    "brief": "開場簡報",
+    "opinion": "意見",
+    "rebuttal": "反駁",
+    "draft": "草稿",
+    "review": "審查",
+    "verdict": "裁決",
+    "error": "失敗",
+}
+
+
+def council_sessions_view(session: Any, limit: int = 12) -> list[dict[str, Any]]:
+    """Plain-dict view of recent council meetings, grouped by round, for the dashboard."""
+    titles: dict[int, str] = {}
+    records = (
+        session.query(CouncilSessionRecord)
+        .order_by(CouncilSessionRecord.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    job_ids = {r.job_id for r in records if r.job_id is not None}
+    if job_ids:
+        for job in session.query(JobRecord).filter(JobRecord.id.in_(job_ids)).all():
+            titles[job.id] = f"{job.title} · {job.company}"
+    out: list[dict[str, Any]] = []
+    for rec in records:
+        rounds: dict[int, list[dict[str, Any]]] = {}
+        for msg in sorted(rec.messages, key=lambda m: (m.round, m.id)):
+            spec = ROLES.get(msg.role)
+            rounds.setdefault(msg.round, []).append(
+                {
+                    "role": msg.role,
+                    "role_title": spec.title_zh if spec else msg.role,
+                    "kind": msg.kind,
+                    "kind_label": KIND_LABELS.get(msg.kind, msg.kind),
+                    "provider": msg.provider or "rule",
+                    "content": msg.content,
+                }
+            )
+        out.append(
+            {
+                "id": rec.id,
+                "job_id": rec.job_id,
+                "job_title": titles.get(rec.job_id, "") if rec.job_id else "",
+                "meeting": rec.meeting,
+                "meeting_label": MEETING_LABELS.get(rec.meeting, rec.meeting),
+                "status": rec.status,
+                "verdict": rec.verdict or "—",
+                "score": rec.score,
+                "summary": rec.summary,
+                "llm_calls": rec.llm_calls,
+                "created_at": rec.created_at.strftime("%m-%d %H:%M") if rec.created_at else "",
+                "rounds": [{"round": k, "messages": v} for k, v in sorted(rounds.items())],
+            }
+        )
+    return out
 
 
 def render_dashboard_html(db: Database, csrf_token: str = "") -> str:
@@ -75,6 +141,8 @@ def render_dashboard_html(db: Database, csrf_token: str = "") -> str:
             if not any(x.doc_type == d.doc_type and x.language == d.language for x in existing):
                 existing.append(d)
 
+        councils = council_sessions_view(session)
+
         counts = {
             "approved": sum(1 for j in approved_and_applied if j.status == JobStatus.APPROVED.value),
             "applied": sum(
@@ -93,6 +161,7 @@ def render_dashboard_html(db: Database, csrf_token: str = "") -> str:
         emails=emails,
         docs_by_job=docs_by_job,
         counts=counts,
+        councils=councils,
         csrf_token=csrf_token,
     )
 

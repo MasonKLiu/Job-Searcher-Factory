@@ -213,6 +213,7 @@ class CommsAgent:
         self.llm_client = llm_client
         self.profile = profile or {}
         self.signer = signer_names(self.profile)
+        self.council: Any | None = None  # agents.council.Council, set by from_settings
 
     @classmethod
     def from_settings(cls, settings: FactorySettings | None = None) -> CommsAgent:
@@ -222,7 +223,15 @@ class CommsAgent:
             profile = load_master_profile(cfg)
         except FileNotFoundError:
             profile = {}
-        return cls(llm_client=llm, profile=profile)
+        agent = cls(llm_client=llm, profile=profile)
+        from job_factory.agents.council import Council  # local: avoid import cycle
+        from job_factory.core.db import Database
+        from job_factory.core.providers import LLMRouter
+
+        db = Database(cfg.factory_db_path)
+        db.init_db()
+        agent.council = Council(db=db, profile=profile, router=LLMRouter(cfg))
+        return agent
 
     def triage(
         self,
@@ -232,6 +241,7 @@ class CommsAgent:
         body: str,
         company: str = "",
         use_llm: bool = False,
+        job_id: int | None = None,
     ) -> TriageResult:
         lang = detect_language(f"{subject} {body}")
         category, next_status, needs_reply = classify_email(subject, body)
@@ -239,7 +249,12 @@ class CommsAgent:
             category, lang, sender=sender, company=company, signer=self.signer
         )
 
-        if use_llm and needs_reply and self.llm_client is not None:
+        if use_llm and needs_reply and self.council is not None and self.council.is_available("reply"):
+            outcome = self.council.draft_reply(
+                job_id=job_id, sender=sender, subject=subject, body=body, template=draft, lang=lang
+            )
+            draft = outcome.reply or draft
+        elif use_llm and needs_reply and self.llm_client is not None:
             try:
                 resp = self.llm_client.generate(
                     f"Inbound Email:\nFrom: {sender}\nSubject: {subject}\nBody: {body[:1200]}\n\nDraft:\n{draft}",
