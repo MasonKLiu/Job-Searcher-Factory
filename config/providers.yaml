@@ -1,0 +1,49 @@
+# Multi-provider routing for every agent role.
+#
+# Each role lists providers in fallback order. A provider is skipped when its API key is
+# missing, its CLI is not installed, it errored in the last 5 minutes, or it hit daily_limit.
+# If every provider is skipped, agents fall back to the zero-cost rule engine.
+#
+# Subscription CLIs run the official binaries headless (`claude -p`, `agy -p`) from an empty
+# temp folder. With use_subscription: true the matching API key env var is removed for that
+# call, so usage is billed to your Claude / Google AI plan instead of an API key.
+# Check `jobfactory providers` to see what is usable, `jobfactory llm-test --role tailor` to try one.
+
+providers:
+  claude:
+    kind: claude_cli          # Claude Code CLI, Pro / Max subscription login
+    model: ""                 # empty = CLI default; e.g. "sonnet" or "opus"
+    daily_limit: 80
+    timeout_s: 240
+  antigravity:
+    kind: antigravity_cli     # Google Antigravity CLI (`agy`), Google AI subscription login
+    model: ""
+    daily_limit: 80
+    timeout_s: 240
+    # Adjust if your agy version uses different flags:
+    # command: ["agy", "-p", "{prompt}", "--output-format", "json"]
+  gemini_flash:
+    kind: gemini              # needs GEMINI_API_KEY (free tier is enough for scoring)
+    model: gemini-2.5-flash
+  gemini_pro:
+    kind: gemini
+    model: gemini-2.5-pro
+  ollama_local:
+    kind: ollama              # local model, used only if Ollama is running
+    model: qwen3:8b
+
+roles:
+  # Cheap, high-volume work first on API/fast tiers
+  evaluator:    [gemini_flash, antigravity, claude]
+  comms_triage: [gemini_flash, antigravity, claude]
+  # Writing and judgement go to the strongest subscription models
+  tailor:       [claude, antigravity, gemini_pro]
+  comms:        [claude, antigravity, gemini_pro]
+  # Council roles (PR 3): different vendors on purpose so they can catch each other's mistakes
+  captain:      [claude, antigravity, gemini_pro]
+  researcher:   [antigravity, gemini_flash, claude]
+  critic:       [antigravity, claude, gemini_pro]
+  fact_checker: [antigravity, claude, gemini_pro]
+  # Legacy tiers used by any caller without a role
+  fast:         [gemini_flash, antigravity, claude, ollama_local]
+  strong:       [claude, antigravity, gemini_pro, ollama_local]

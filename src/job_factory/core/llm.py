@@ -1,30 +1,44 @@
-"""Provider-agnostic LLM client with fast/strong tier routing."""
+"""Backward-compatible LLM client facade over the role-based multi-provider router."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, TypeVar
 
-import httpx
+from pydantic import BaseModel
 
 from job_factory.core.config import FactorySettings
+from job_factory.core.providers import LLMResponse, LLMRouter
 
 ModelTier = Literal["fast", "strong"]
+T = TypeVar("T", bound=BaseModel)
 
-
-@dataclass(frozen=True)
-class LLMResponse:
-    provider: str
-    model: str
-    content: str
+__all__ = ["LLMClient", "LLMResponse", "ModelTier"]
 
 
 class LLMClient:
-    """Minimal HTTP-based LLM client supporting Gemini, OpenAI, Anthropic, and Ollama."""
+    """Agent-facing client. `role` picks the provider chain from config/providers.yaml.
 
-    def __init__(self, settings: FactorySettings | None = None, timeout: float = 60.0) -> None:
+    Without a role, the legacy `tier` ("fast" / "strong") is used as the role name.
+    """
+
+    def __init__(
+        self,
+        settings: FactorySettings | None = None,
+        timeout: float = 60.0,
+        *,
+        role: str | None = None,
+        router: LLMRouter | None = None,
+    ) -> None:
         self.settings = settings or FactorySettings()
         self.timeout = timeout
+        self.role = role
+        self.router = router or LLMRouter(self.settings)
+
+    @classmethod
+    def for_role(cls, settings: FactorySettings, role: str) -> LLMClient | None:
+        """Client for a role, or None when no provider in its chain is usable."""
+        client = cls(settings, role=role)
+        return client if client.router.is_available(role) else None
 
     def resolve_model(self, tier: ModelTier = "fast") -> str:
         return self.settings.llm_fast_model if tier == "fast" else self.settings.llm_strong_model
@@ -37,108 +51,27 @@ class LLMClient:
         tier: ModelTier = "fast",
         temperature: float = 0.2,
     ) -> LLMResponse:
-        provider = self.settings.llm_provider.lower()
-        model = self.resolve_model(tier)
-
-        if provider == "gemini":
-            return self._call_gemini(model, prompt, system_prompt, temperature)
-        if provider == "openai":
-            return self._call_openai(model, prompt, system_prompt, temperature)
-        if provider == "anthropic":
-            return self._call_anthropic(model, prompt, system_prompt, temperature)
-        if provider == "ollama":
-            return self._call_ollama(model, prompt, system_prompt, temperature)
-        raise ValueError(f"Unsupported LLM provider: {provider}")
-
-    def _call_gemini(
-        self, model: str, prompt: str, system_prompt: str, temperature: float
-    ) -> LLMResponse:
-        api_key = self.settings.gemini_api_key
-        if not api_key:
-            raise RuntimeError("GEMINI_API_KEY is not configured.")
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={api_key}"
+        return self.router.generate(
+            self.role or tier, prompt, system_prompt=system_prompt, temperature=temperature
         )
-        payload: dict = {
-            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": temperature},
+
+    def generate_structured(
+        self,
+        prompt: str,
+        schema: type[T],
+        *,
+        system_prompt: str = "",
+        tier: ModelTier = "fast",
+        temperature: float = 0.1,
+    ) -> tuple[T, LLMResponse]:
+        return self.router.generate_structured(
+            self.role or tier, prompt, schema, system_prompt=system_prompt, temperature=temperature
+        )
+
+    def describe(self) -> dict[str, Any]:
+        role = self.role or "strong"
+        return {
+            "role": role,
+            "chain": self.router.config.chain_for(role),
+            "available": [p.name for p in self.router.available_chain(role)],
         }
-        if system_prompt:
-            payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
-        resp = httpx.post(url, json=payload, timeout=self.timeout)
-        resp.raise_for_status()
-        data = resp.json()
-        text = data["candidates"][0]["content"]["parts"][0]["text"]
-        return LLMResponse(provider="gemini", model=model, content=text)
-
-    def _call_openai(
-        self, model: str, prompt: str, system_prompt: str, temperature: float
-    ) -> LLMResponse:
-        api_key = self.settings.openai_api_key
-        if not api_key:
-            raise RuntimeError("OPENAI_API_KEY is not configured.")
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
-        resp = httpx.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={"model": model, "messages": messages, "temperature": temperature},
-            timeout=self.timeout,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        text = data["choices"][0]["message"]["content"]
-        return LLMResponse(provider="openai", model=model, content=text)
-
-    def _call_anthropic(
-        self, model: str, prompt: str, system_prompt: str, temperature: float
-    ) -> LLMResponse:
-        api_key = self.settings.anthropic_api_key
-        if not api_key:
-            raise RuntimeError("ANTHROPIC_API_KEY is not configured.")
-        payload: dict = {
-            "model": model,
-            "max_tokens": 4096,
-            "temperature": temperature,
-            "messages": [{"role": "user", "content": prompt}],
-        }
-        if system_prompt:
-            payload["system"] = system_prompt
-        resp = httpx.post(
-            "https://api.anthropic.com/v1/messages",
-            headers={
-                "x-api-key": api_key,
-                "anthropic-version": "2023-06-01",
-            },
-            json=payload,
-            timeout=self.timeout,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        text = data["content"][0]["text"]
-        return LLMResponse(provider="anthropic", model=model, content=text)
-
-    def _call_ollama(
-        self, model: str, prompt: str, system_prompt: str, temperature: float
-    ) -> LLMResponse:
-        url = f"{self.settings.ollama_base_url.rstrip('/')}/api/chat"
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": prompt})
-        resp = httpx.post(
-            url,
-            json={
-                "model": model,
-                "messages": messages,
-                "stream": False,
-                "options": {"temperature": temperature},
-            },
-            timeout=self.timeout,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return LLMResponse(provider="ollama", model=model, content=data["message"]["content"])

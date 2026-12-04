@@ -28,6 +28,11 @@ class FactorySettings(BaseSettings):
     anthropic_api_key: str = Field(default="")
     ollama_base_url: str = Field(default="http://localhost:11434")
 
+    # Multi-provider routing (API keys + Claude Code / Antigravity CLI subscriptions).
+    # When this file is missing, the single LLM_PROVIDER above is used for every role.
+    providers_config_path: Path = Field(default=Path("config/providers.yaml"))
+    llm_usage_path: Path = Field(default=Path("data/llm_usage.json"))
+
     factory_db_path: Path = Field(default=Path("data/factory.db"))
     master_profile_path: Path = Field(default=Path("data/profile/master_profile.yaml"))
     stealth_blocklist_path: Path = Field(default=Path("data/profile/stealth_blocklist.yaml"))
@@ -43,7 +48,16 @@ class FactorySettings(BaseSettings):
 
     auto_send_without_approval: bool = Field(default=False)
 
-    def has_active_llm_credentials(self) -> bool:
+    def has_active_llm_credentials(self, role: str = "strong") -> bool:
+        """True when at least one provider in the role's chain is usable (key set or CLI installed)."""
+        from job_factory.core.providers import LLMRouter  # local import: avoids a cycle
+
+        try:
+            return LLMRouter(self).is_available(role)
+        except Exception:  # noqa: BLE001 - malformed providers.yaml should not crash doctor
+            return self._legacy_has_credentials()
+
+    def _legacy_has_credentials(self) -> bool:
         provider = self.llm_provider.lower()
         if provider == "gemini":
             return bool(self.gemini_api_key.strip())

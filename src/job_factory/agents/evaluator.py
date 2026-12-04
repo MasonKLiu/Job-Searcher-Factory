@@ -6,7 +6,9 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 from job_factory.core.config import (
     FactorySettings,
@@ -27,6 +29,15 @@ class EvaluationResult:
     language_requirement: str
     rationale: str
     used_llm: bool = False
+
+
+class LLMEvaluation(BaseModel):
+    """Structured output contract for LLM job scoring."""
+
+    score: float = Field(ge=0, le=100)
+    visa_sponsorship: Literal["yes", "no", "not_needed", "unknown"] = "unknown"
+    language_requirement: Literal["english", "ja_n2", "ja_native", "zh_tw", "unknown"] = "unknown"
+    rationale: str = Field(default="", max_length=400)
 
 
 @dataclass
@@ -340,12 +351,16 @@ class EvaluatorAgent:
         db.init_db()
         profile = load_master_profile(cfg)
         rubric = load_yaml_file(rubric_path)
-        llm = LLMClient(cfg) if cfg.has_active_llm_credentials() else None
+        llm = LLMClient.for_role(cfg, "evaluator")
         return cls(db=db, profile=profile, rubric=rubric, llm_client=llm)
 
     def evaluate_job(self, job: JobRecord, *, use_llm: bool = True) -> EvaluationResult:
         baseline = score_job_deterministic(job, self.rubric, profile=self.profile)
         if not use_llm or self.llm_client is None:
+            return baseline
+        # Save subscription quota: clearly irrelevant jobs keep their rule-based score.
+        llm_floor = float(self.rubric.get("thresholds", {}).get("llm_rescore_min_baseline", 40))
+        if baseline.score < llm_floor:
             return baseline
 
         threshold = float(self.rubric.get("thresholds", {}).get("qualify_min_score", 70))
@@ -364,21 +379,20 @@ class EvaluatorAgent:
             f"Description:\n{job.description[:1500]}"
         )
         try:
-            resp = self.llm_client.generate(prompt, system_prompt=system_prompt, tier="fast", temperature=0.1)
-            data = _extract_json_object(resp.content)
-            if not data or "score" not in data:
-                return baseline
-            score = max(0.0, min(100.0, round(float(data["score"]), 1)))
-            return EvaluationResult(
-                score=score,
-                qualified=score >= threshold,
-                visa_sponsorship=str(data.get("visa_sponsorship", baseline.visa_sponsorship)),
-                language_requirement=str(data.get("language_requirement", baseline.language_requirement)),
-                rationale=str(data.get("rationale", baseline.rationale)),
-                used_llm=True,
+            data, _resp = self.llm_client.generate_structured(
+                prompt, LLMEvaluation, system_prompt=system_prompt, tier="fast", temperature=0.1
             )
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 - every provider failed: keep the rule-based score
             return baseline
+        score = max(0.0, min(100.0, round(float(data.score), 1)))
+        return EvaluationResult(
+            score=score,
+            qualified=score >= threshold,
+            visa_sponsorship=data.visa_sponsorship,
+            language_requirement=data.language_requirement,
+            rationale=data.rationale,
+            used_llm=True,
+        )
 
     def score_pending_jobs(
         self,
