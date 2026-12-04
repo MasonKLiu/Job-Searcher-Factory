@@ -25,7 +25,7 @@ class JobStatus(StrEnum):
 VALID_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
     JobStatus.DISCOVERED: {JobStatus.FILTERED_OUT, JobStatus.QUALIFIED},
     JobStatus.FILTERED_OUT: {JobStatus.QUALIFIED},  # manual rescue
-    JobStatus.QUALIFIED: {JobStatus.DRAFTING, JobStatus.SKIPPED},
+    JobStatus.QUALIFIED: {JobStatus.DRAFTING, JobStatus.SKIPPED, JobStatus.FILTERED_OUT},  # re-evaluated
     JobStatus.DRAFTING: {JobStatus.PENDING_APPROVAL, JobStatus.SKIPPED},
     JobStatus.PENDING_APPROVAL: {JobStatus.APPROVED, JobStatus.DRAFTING, JobStatus.SKIPPED},
     JobStatus.APPROVED: {JobStatus.READY_TO_SUBMIT, JobStatus.APPLIED, JobStatus.SKIPPED},

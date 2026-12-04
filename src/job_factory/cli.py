@@ -6,6 +6,12 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from job_factory.agents.council import (
+    ROLES,
+    Council,
+    council_settings,
+    evaluate_pending_with_council,
+)
 from job_factory.agents.evaluator import EvaluatorAgent
 from job_factory.core.autopilot import AutopilotRunner
 from job_factory.core.config import (
@@ -13,7 +19,7 @@ from job_factory.core.config import (
     load_master_profile,
     load_stealth_blocklist,
 )
-from job_factory.core.db import Database, EmailRecord, JobRecord
+from job_factory.core.db import CouncilSessionRecord, Database, EmailRecord, JobRecord
 from job_factory.core.providers import LLMRouter, ProviderUnavailableError
 from job_factory.core.stealth import StealthGuard
 from job_factory.discovery.pipeline import DiscoveryPipeline
@@ -152,6 +158,56 @@ def llm_test(
     console.print(f"[green]OK[/green] provider={resp.provider} model={resp.model}\n{resp.content.strip()[:800]}")
 
 
+@app.command("council")
+def council_evaluate(
+    job_id: int | None = typer.Option(None, "--job", "-j", help="Convene a meeting for one job only"),
+    limit: int = typer.Option(5, "--limit", "-l", help="Max meetings this run (~6 LLM calls each)"),
+) -> None:
+    """Convene Agent Council evaluation meetings (researcher, matcher, critic debate; captain decides)."""
+    settings = FactorySettings()
+    agent = EvaluatorAgent.from_settings(settings)
+    council = Council(db=agent.db, profile=agent.profile, router=LLMRouter(settings))
+    if not council.is_available("evaluate"):
+        console.print("[yellow]No usable provider for captain/matcher. Run `jobfactory providers`.[/yellow]")
+        raise typer.Exit(code=1)
+    min_baseline, _ = council_settings(agent.rubric)
+    outcomes = evaluate_pending_with_council(
+        council,
+        qualify_min_score=float(agent.rubric.get("thresholds", {}).get("qualify_min_score", 70)),
+        min_baseline=min_baseline,
+        limit=limit,
+        job_id=job_id,
+    )
+    if not outcomes:
+        console.print("No jobs waiting for a council meeting.")
+    for o in outcomes:
+        console.print(f"[cyan]{o.verdict or o.status}[/cyan] score={o.score} calls={o.llm_calls} — {o.summary}")
+
+
+@app.command("council-log")
+def council_log(job_id: int = typer.Argument(..., help="Job ID whose council meetings to print")) -> None:
+    """Print every Agent Council meeting transcript for a job."""
+    db = Database(FactorySettings().factory_db_path)
+    db.init_db()
+    with db.session() as session:
+        meetings = (
+            session.query(CouncilSessionRecord)
+            .filter_by(job_id=job_id)
+            .order_by(CouncilSessionRecord.created_at)
+            .all()
+        )
+        if not meetings:
+            console.print(f"No council meetings for job #{job_id}.")
+            return
+        for m in meetings:
+            console.rule(f"{m.meeting} · {m.verdict or m.status} · score={m.score} · {m.llm_calls} calls")
+            for msg in m.messages:
+                title = ROLES[msg.role].title_zh if msg.role in ROLES else msg.role
+                console.print(
+                    f"[bold]R{msg.round} {title}[/bold] [dim]{msg.kind} {msg.provider}[/dim]\n  {msg.content}"
+                )
+
+
 @app.command("check-stealth")
 def check_stealth(
     company: str = typer.Argument(..., help="Company name to test against stealth blocklist"),
@@ -265,6 +321,9 @@ def draft(
     lang: str | None = typer.Option(None, "--lang", help="Override language: en | ja | zh_tw"),
     no_llm: bool = typer.Option(False, "--no-llm", help="Skip LLM motivation rewrite and use SSOT directly"),
     no_pdf: bool = typer.Option(False, "--no-pdf", help="Skip headless browser PDF rendering (HTML only)"),
+    council: bool = typer.Option(
+        True, "--council/--no-council", help="Let the Agent Council write, review and revise the cover letter"
+    ),
 ) -> None:
     """Generate compliant tailored resume PDF(s) + cover letter and run AuditorAgent checks."""
     factory = DocumentFactory.from_settings()
@@ -273,7 +332,13 @@ def draft(
         language_override=lang,
         use_llm=not no_llm,
         render_pdf=not no_pdf,
+        use_council=council,
     )
+    if result.council_session_id:
+        console.print(
+            f"[cyan]Agent Council[/cyan] verdict={result.council_verdict} "
+            f"(see `jobfactory council-log {job_id}`)"
+        )
     status_badge = "[green]AUDIT PASSED[/green]" if result.audit.passed else "[red]AUDIT FAILED[/red]"
     console.print(
         f"{status_badge} Job #{job_id} ({result.package.company} — {result.package.job_title}) "
@@ -420,6 +485,7 @@ def autopilot(
     skip_discovery: bool = typer.Option(False, "--skip-discovery", help="Skip web scraping step"),
     skip_inbox: bool = typer.Option(False, "--skip-inbox", help="Skip Gmail inbox sync step"),
     no_notify: bool = typer.Option(False, "--no-notify", help="Disable Telegram/Discord push digest"),
+    no_council: bool = typer.Option(False, "--no-council", help="Skip Agent Council evaluation meetings"),
 ) -> None:
     """Run one full daily career-ops cycle (discover -> score -> shortlist -> inbox -> notify)."""
     runner = AutopilotRunner()
@@ -431,11 +497,13 @@ def autopilot(
         skip_discovery=skip_discovery,
         skip_inbox=skip_inbox,
         notify=not no_notify,
+        use_council=not no_council,
     )
     console.print(
         f"[green]Autopilot cycle complete[/green]\n"
         f"  discovered={report.discovery.new_discovered} (stealth_blocked={report.discovery.stealth_blocked})\n"
         f"  evaluated={report.evaluated} qualified={report.qualified} shortlist_total={report.shortlist_count}\n"
+        f"  council_meetings={report.council_meetings} pursue={report.council_pursue}\n"
         f"  inbox_new={report.inbox.new_emails} replies_drafted={report.inbox.replies_drafted} "
         f"due_followups={report.due_followups}"
     )

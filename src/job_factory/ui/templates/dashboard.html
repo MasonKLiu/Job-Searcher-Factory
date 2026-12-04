@@ -500,6 +500,69 @@
       to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
 
+    /* Agent Council Room */
+    .council-list { display: grid; gap: 12px; }
+    .council-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--glass-shadow);
+      overflow: hidden;
+    }
+    .council-card > summary {
+      list-style: none;
+      cursor: pointer;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 14px;
+      align-items: center;
+      padding: 14px 18px;
+      transition: background 200ms ease-out;
+    }
+    .council-card > summary::-webkit-details-marker { display: none; }
+    .council-card > summary:hover { background: rgba(255, 255, 255, 0.4); }
+    .council-card > summary:active { transform: scale(0.99); }
+    .council-score {
+      font-variant-numeric: tabular-nums;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      min-width: 52px;
+      text-align: center;
+    }
+    .council-title { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+    .council-meta { font-size: 12px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+    .verdict { padding: 3px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; }
+    .verdict-pursue, .verdict-approve { background: rgba(29, 154, 72, 0.12); color: var(--apple-green); }
+    .verdict-maybe, .verdict-needs_human { background: rgba(217, 119, 6, 0.12); color: var(--apple-orange); }
+    .verdict-skip { background: rgba(217, 45, 32, 0.1); color: var(--apple-red); }
+    .council-body { padding: 4px 18px 18px; border-top: 1px solid var(--glass-hairline); }
+    .council-summary { font-size: 13px; color: var(--ink-secondary); max-width: 65ch; margin: 12px 0 4px; line-height: 1.55; }
+    .round-label {
+      font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--ink-muted); margin: 14px 0 6px;
+    }
+    .agent-msg {
+      display: grid; grid-template-columns: 150px 1fr; gap: 12px;
+      padding: 8px 0; border-bottom: 1px solid var(--glass-hairline);
+    }
+    .agent-msg:last-child { border-bottom: 0; }
+    .agent-who { font-size: 12.5px; font-weight: 600; }
+    .agent-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+    .agent-tag {
+      font-size: 10.5px; padding: 1px 7px; border-radius: var(--radius-pill);
+      border: 1px solid var(--glass-hairline); color: var(--ink-muted); background: rgba(255, 255, 255, 0.6);
+    }
+    .agent-tag.err { color: var(--apple-red); }
+    .agent-text { font-size: 13px; line-height: 1.55; max-width: 65ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (max-width: 640px) {
+      .agent-msg { grid-template-columns: 1fr; gap: 4px; }
+      .council-card > summary { grid-template-columns: auto 1fr; }
+      .council-card > summary .verdict { grid-column: 2; justify-self: start; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -535,6 +598,7 @@
         <button class="seg-btn" data-tab="approved" onclick="switchTab('approved', this)">已核准／已投 ({{ approved_and_applied|length }})</button>
         <button class="seg-btn" data-tab="qualified" onclick="switchTab('qualified', this)">高分清單 ({{ qualified|length }})</button>
         <button class="seg-btn" data-tab="inbox" onclick="switchTab('inbox', this)">收件回信 ({{ emails|length }})</button>
+        <button class="seg-btn" data-tab="council" onclick="switchTab('council', this)">Agent 會議室 ({{ councils|length }})</button>
       </nav>
     </div>
   </header>
@@ -755,6 +819,51 @@
           </tbody>
         </table>
       </div>
+    </section>
+    <!-- 5. Agent Council Room -->
+    <section class="section" data-section="council">
+      <div class="section-head">
+        <h2>Agent 會議室 · Council</h2>
+        <span>每場會議各角色逐輪發言、使用的 AI 供應商與最終裁決</span>
+      </div>
+      {% if councils %}
+      <div class="council-list">
+        {% for c in councils %}
+        <details class="council-card">
+          <summary>
+            <div class="council-score">{% if c.score is not none %}{{ "%.0f"|format(c.score) }}{% else %}—{% endif %}</div>
+            <div>
+              <div class="council-title">{{ c.meeting_label }}{% if c.job_id %} · #{{ c.job_id }} {{ c.job_title }}{% endif %}</div>
+              <div class="council-meta">{{ c.created_at }} · {{ c.llm_calls }} 次 AI 呼叫 · {{ c.status }}</div>
+            </div>
+            <span class="verdict verdict-{{ c.verdict }}">{{ c.verdict }}</span>
+          </summary>
+          <div class="council-body">
+            {% if c.summary %}<p class="council-summary">{{ c.summary }}</p>{% endif %}
+            {% for r in c.rounds %}
+            <div class="round-label">第 {{ r.round }} 輪</div>
+            {% for m in r.messages %}
+            <div class="agent-msg">
+              <div>
+                <div class="agent-who">{{ m.role_title }}</div>
+                <div class="agent-tags">
+                  <span class="agent-tag{% if m.kind == 'error' %} err{% endif %}">{{ m.kind_label }}</span>
+                  <span class="agent-tag">{{ m.provider }}</span>
+                </div>
+              </div>
+              <div class="agent-text">{{ m.content }}</div>
+            </div>
+            {% endfor %}
+            {% endfor %}
+          </div>
+        </details>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="glass-panel" style="padding: 20px; color: var(--ink-muted); font-size: 13.5px;">
+        還沒有會議紀錄。設定好 AI 供應商後執行 <code>jobfactory council</code> 或 <code>jobfactory draft</code>，Agent 團隊的討論會出現在這裡。
+      </div>
+      {% endif %}
     </section>
   </main>
 

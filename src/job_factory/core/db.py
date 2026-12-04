@@ -123,6 +123,47 @@ class ApprovalLogRecord(Base):
     job: Mapped[JobRecord] = relationship(back_populates="approval_logs")
 
 
+class CouncilSessionRecord(Base):
+    """One agent-team meeting (evaluate / write / reply) about a job."""
+
+    __tablename__ = "council_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"), nullable=True, index=True)
+    meeting: Mapped[str] = mapped_column(String(32))  # evaluate | write | reply
+    status: Mapped[str] = mapped_column(String(32), default="running")  # running | done | degraded
+    verdict: Mapped[str] = mapped_column(String(32), default="")  # pursue | maybe | skip | approve | needs_human
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    rounds: Mapped[int] = mapped_column(Integer, default=0)
+    llm_calls: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    messages: Mapped[list[AgentMessageRecord]] = relationship(
+        back_populates="council", order_by="AgentMessageRecord.id"
+    )
+
+
+class AgentMessageRecord(Base):
+    """Shared blackboard: every utterance an agent makes inside a council meeting."""
+
+    __tablename__ = "agent_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("council_sessions.id"), index=True)
+    job_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    round: Mapped[int] = mapped_column(Integer, default=0)
+    role: Mapped[str] = mapped_column(String(32))  # captain | researcher | matcher | critic | writer | fact_checker
+    kind: Mapped[str] = mapped_column(String(32))  # brief | opinion | rebuttal | draft | review | verdict | error
+    provider: Mapped[str] = mapped_column(String(64), default="")
+    content: Mapped[str] = mapped_column(Text, default="")
+    payload_json: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    council: Mapped[CouncilSessionRecord] = relationship(back_populates="messages")
+
+
 class Database:
     """Thin SQLite wrapper for Job-Searcher-Factory."""
 

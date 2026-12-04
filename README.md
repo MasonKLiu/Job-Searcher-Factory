@@ -33,7 +33,28 @@ flowchart LR
     HITL -- "同意" --> S4["4. Dispatcher\nGmail / ATS Manifest / Assisted Pack"]
     S4 --> CRM[("SQLite CRM")]
     CRM <--> S5["5. InboxWatcher + CommsAgent\n收信分類 / CRM 更新 / 多語回信草稿"]
+    S2 -. "高分職缺" .-> COUNCIL["Agent 會議室\n調查員・審評員・反方招募官\n撰稿員・事實查核員・隊長"]
+    COUNCIL -. "裁決 / 改稿" .-> S3
 ```
+
+### Agent 會議室（多角色分工對話）
+受 Grok 多 Agent 團隊啟發：每個角色是一位有固定人設、可綁不同 AI 供應商的隊員，在共享黑板（`council_sessions` / `agent_messages` 資料表）上逐輪發言。
+
+| 會議 | 流程 | 結果 |
+| --- | --- | --- |
+| 評估會議 | 第 1 輪調查員、審評員、反方招募官**並行**發言 → 第 2 輪審評員與反方互相反駁 → 第 3 輪隊長裁決 | `pursue / maybe / skip`，分數與理由寫回 CRM；`skip` 會把職缺移出高分清單 |
+| 寫作會議 | 撰稿員起稿 → 反方招募官（文風）＋事實查核員（對照個人檔案）＋規則型 AuditorAgent 同時審查 → 不合格就改稿，最多 2 輪 | `approve` 採用 AI 稿；`needs_human` 保留範本稿等你修 |
+| 回信會議 | 撰稿員起草回信 → 反方招募官評分 → 低於 7 分就改寫 | 更自然的多語回信草稿（仍只是草稿，不會自動寄出） |
+
+任何角色的供應商掛掉時會議會降級而不是中斷（例如隊長失效時取隊員平均分）。角色對應的供應商在 `config/providers.yaml` 的 `roles:` 設定；門檻在 `config/scoring_rubric.yaml` 的 `council_min_baseline`、`council_max_jobs_per_run`。
+
+```powershell
+.venv\Scripts\jobfactory council --limit 5          # 對高分職缺開評估會議
+.venv\Scripts\jobfactory council --job 16           # 只評估指定職缺
+.venv\Scripts\jobfactory council-log 16             # 看逐輪對話紀錄
+.venv\Scripts\jobfactory draft 16 --lang ja         # 預設會開寫作會議；--no-council 只用單一 Agent
+```
+Dashboard 的「Agent 會議室」分頁可展開每場會議，看到每位角色的發言、用的是哪個 AI 供應商與最終裁決。
 
 ---
 
@@ -169,6 +190,7 @@ Copy-Item config\examples\stealth_blocklist.example.yaml data\profile\stealth_bl
 ```powershell
 # 執行一次完整每日巡邏（抓職缺 → 評分 → 匯出清單 → 同步 Gmail → 推播至 Telegram / Discord）
 .venv\Scripts\jobfactory autopilot --market all --limit 15
+# 預設評分後會為高分職缺開 Agent 評估會議；加 --no-council 可略過
 
 # 註冊 Windows 每日定時排程（預設每天 18:30 自動跑完，下班直接審批）
 powershell -ExecutionPolicy Bypass -File scripts\register_windows_schedule.ps1 -RunTime "18:30"

@@ -121,6 +121,7 @@ class InboxWatcher:
                     body=body,
                     company=matched_job.company if matched_job else "",
                     use_llm=use_llm,
+                    job_id=matched_job.id if matched_job else None,
                 )
 
                 rec = EmailRecord(
