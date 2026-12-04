@@ -30,6 +30,9 @@ BROWSER_CANDIDATES = [
     Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
     Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
     Path(r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"),
+    Path("/usr/bin/chromium"),
+    Path("/usr/bin/chromium-browser"),
+    Path("/usr/bin/google-chrome"),
 ]
 
 TEMPLATE_BY_DOC_TYPE = {
@@ -100,6 +103,8 @@ def render_html_to_pdf(html_path: Path, pdf_path: Path, browser_exe: Path | None
             f"--print-to-pdf={pdf_path.resolve()}",
             html_path.resolve().as_uri(),
         ]
+        if str(exe).startswith("/usr/"):
+            cmd.insert(1, "--no-sandbox")
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
     return proc.returncode == 0 and pdf_path.exists() and pdf_path.stat().st_size > 0
 

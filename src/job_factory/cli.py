@@ -7,6 +7,7 @@ from rich.console import Console
 from rich.table import Table
 
 from job_factory.agents.evaluator import EvaluatorAgent
+from job_factory.core.autopilot import AutopilotRunner
 from job_factory.core.config import (
     FactorySettings,
     load_master_profile,
@@ -19,6 +20,7 @@ from job_factory.discovery.reporter import export_shortlist
 from job_factory.documents.renderer import DocumentFactory
 from job_factory.execution.dispatcher import ApplicationDispatcher
 from job_factory.inbox.watcher import InboxWatcher
+from job_factory.integrations.telegram_bot import TelegramControlBot
 from job_factory.ui.dashboard import serve_dashboard
 
 app = typer.Typer(help="Job-Searcher-Factory: AI-driven multilingual career-ops factory.")
@@ -332,6 +334,48 @@ def dashboard(port: int = typer.Option(8765, "--port", "-p", help="Local port fo
     """Launch the local Human-in-the-Loop Approval & Career CRM Web Dashboard."""
     console.print(f"[green]Starting HITL Dashboard at http://127.0.0.1:{port}[/green] (Ctrl+C to stop)")
     serve_dashboard(port=port)
+
+
+@app.command()
+def autopilot(
+    market: str = typer.Option("all", "--market", "-m", help="Target market: jp | tw | uk | all"),
+    limit: int = typer.Option(15, "--limit", "-l", help="Max jobs per source"),
+    min_score: float = typer.Option(70.0, "--min-score", help="Shortlist score threshold"),
+    no_llm: bool = typer.Option(False, "--no-llm", help="Use deterministic scoring/replies only"),
+    skip_discovery: bool = typer.Option(False, "--skip-discovery", help="Skip web scraping step"),
+    skip_inbox: bool = typer.Option(False, "--skip-inbox", help="Skip Gmail inbox sync step"),
+    no_notify: bool = typer.Option(False, "--no-notify", help="Disable Telegram/Discord push digest"),
+) -> None:
+    """Run one full daily career-ops cycle (discover -> score -> shortlist -> inbox -> notify)."""
+    runner = AutopilotRunner()
+    report = runner.run_cycle(
+        market=market,
+        limit_per_source=limit,
+        min_score=min_score,
+        use_llm=not no_llm,
+        skip_discovery=skip_discovery,
+        skip_inbox=skip_inbox,
+        notify=not no_notify,
+    )
+    console.print(
+        f"[green]Autopilot cycle complete[/green]\n"
+        f"  discovered={report.discovery.new_discovered} (stealth_blocked={report.discovery.stealth_blocked})\n"
+        f"  evaluated={report.evaluated} qualified={report.qualified} shortlist_total={report.shortlist_count}\n"
+        f"  inbox_new={report.inbox.new_emails} replies_drafted={report.inbox.replies_drafted} "
+        f"due_followups={report.due_followups}"
+    )
+    if report.shortlist_path:
+        console.print(f"  shortlist: {report.shortlist_path}")
+    for notif in report.notifications:
+        console.print(f"  notify[{notif.channel}]: sent={notif.sent} ({notif.detail})")
+
+
+@app.command("telegram-bot")
+def telegram_bot() -> None:
+    """Start the personal Telegram Control Bot (locked to TELEGRAM_ALLOWED_CHAT_ID)."""
+    console.print("[green]Starting Job-Searcher-Factory Telegram Control Bot...[/green] (Ctrl+C to stop)")
+    bot = TelegramControlBot()
+    bot.run_polling()
 
 
 if __name__ == "__main__":

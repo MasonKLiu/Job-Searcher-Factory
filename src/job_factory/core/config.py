@@ -36,6 +36,11 @@ class FactorySettings(BaseSettings):
     gmail_token_path: Path = Field(default=Path("data/secrets/gmail_token.json"))
     gmail_job_label: str = Field(default="JobFactory")
 
+    # Phase 5: Mobile Bot Control & Notifications
+    telegram_bot_token: str = Field(default="")
+    telegram_allowed_chat_id: str = Field(default="")
+    discord_webhook_url: str = Field(default="")
+
     auto_send_without_approval: bool = Field(default=False)
 
     def has_active_llm_credentials(self) -> bool:

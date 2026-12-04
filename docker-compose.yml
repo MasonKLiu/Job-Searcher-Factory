@@ -1,0 +1,35 @@
+services:
+  dashboard:
+    build: .
+    container_name: jobfactory-dashboard
+    env_file: .env
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config:ro
+    command: [".venv/bin/jobfactory", "dashboard", "--port", "8765"]
+    restart: unless-stopped
+
+  telegram-bot:
+    build: .
+    container_name: jobfactory-telegram-bot
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config:ro
+    command: [".venv/bin/jobfactory", "telegram-bot"]
+    restart: unless-stopped
+    profiles: ["bots"]
+
+  autopilot:
+    build: .
+    container_name: jobfactory-autopilot
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config:ro
+    # Runs once every 12 hours safely (never auto-sends applications without human approval)
+    entrypoint: ["/bin/sh", "-c", "while true; do .venv/bin/jobfactory autopilot --market all --limit 15; sleep 43200; done"]
+    restart: unless-stopped
+    profiles: ["autopilot"]

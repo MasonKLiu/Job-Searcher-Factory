@@ -226,10 +226,10 @@ Job-Searcher-Factory/
 - [x] 實作 `CommsAgent`：自動分類面試邀約／技術測驗／補件／獵頭／系統確認／婉拒，並起草日文商務敬語、英文與繁體中文回覆草稿。
 - [x] 實作 Follow-up 提醒（`jobfactory followups --days 7`）與多語追蹤信範本。
 
-### Phase 5：排程自動化與數據回饋優化（持續迭代）
-- [ ] 設定每日定時排程（如每晚下班前自動跑完抓取＋評分，晚上花 10 分鐘審批）。
-- [ ] 儀表板統計各國／各平台／各履歷版本的回覆率與面試轉換率，回饋調整 `scoring_rubric.yaml` 與履歷策略。
-- [ ] 視需求擴充更多區域求職網站與 Telegram / Discord 手機端審批推播。
+### Phase 5：排程自動化、遠端 Bot 控制與容器化（✅ 已完成）
+- [x] 實作 `AutopilotRunner`（`jobfactory autopilot` 一鍵執行 `discover → score → shortlist → inbox-sync → 推播`）與 Windows Task Scheduler 註冊腳本（`scripts/register_windows_schedule.ps1`）。
+- [x] 串接 **Telegram 雙向互動審批 Bot**（`jobfactory telegram-bot`，嚴格鎖定 `TELEGRAM_ALLOWED_CHAT_ID`，支援手機 Inline 按鈕一鍵 Draft / Approve / Skip）與 **Discord Webhook Embed 推播**。
+- [x] 提供 **Docker 容器化部署**（`Dockerfile` 內含 Chromium + `fonts-noto-cjk` 中日字型，與 `docker-compose.yml` 支援 Dashboard + Telegram Bot + Autopilot 24/7 背景運作）。
 
 ---
 

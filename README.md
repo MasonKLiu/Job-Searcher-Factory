@@ -148,6 +148,28 @@ Copy-Item config\examples\stealth_blocklist.example.yaml data\profile\stealth_bl
 .venv\Scripts\jobfactory followups --days 7
 ```
 
+### Step 5：每日自動巡邏（Autopilot）、Telegram / Discord 遠端控制與 Docker 部署
+
+```powershell
+# 執行一次完整每日巡邏（抓職缺 → 評分 → 匯出清單 → 同步 Gmail → 推播至 Telegram / Discord）
+.venv\Scripts\jobfactory autopilot --market all --limit 15
+
+# 註冊 Windows 每日定時排程（預設每天 18:30 自動跑完，下班直接審批）
+powershell -ExecutionPolicy Bypass -File scripts\register_windows_schedule.ps1 -RunTime "18:30"
+
+# 啟動 Telegram 個人控制機器人（需在 .env 填入 TELEGRAM_BOT_TOKEN 與 TELEGRAM_ALLOWED_CHAT_ID）
+.venv\Scripts\jobfactory telegram-bot
+```
+
+#### Docker 24/7 容器化部署（選配，適合 NAS / Linux VPS）
+```bash
+# 僅啟動 Apple Liquid Glass Web Dashboard（綁定 127.0.0.1:8765）
+docker compose up -d --build
+
+# 同時啟動 Dashboard + Telegram 審批 Bot + 12 小時自動巡邏 Autopilot
+docker compose --profile bots --profile autopilot up -d --build
+```
+
 ---
 
 ## 測試與開發驗證
