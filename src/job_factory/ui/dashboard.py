@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import mimetypes
+import secrets
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import urlparse
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -27,7 +29,7 @@ def _build_jinja_env() -> Environment:
     )
 
 
-def render_dashboard_html(db: Database) -> str:
+def render_dashboard_html(db: Database, csrf_token: str = "") -> str:
     """Render the Apple Liquid Glass HITL Approval + CRM Dashboard HTML."""
     with db.session() as session:
         pending = (
@@ -42,6 +44,7 @@ def render_dashboard_html(db: Database) -> str:
                 JobRecord.status.in_(
                     [
                         JobStatus.APPROVED.value,
+                        JobStatus.READY_TO_SUBMIT.value,
                         JobStatus.APPLIED.value,
                         JobStatus.REPLIED.value,
                         JobStatus.INTERVIEWING.value,
@@ -74,7 +77,11 @@ def render_dashboard_html(db: Database) -> str:
 
         counts = {
             "approved": sum(1 for j in approved_and_applied if j.status == JobStatus.APPROVED.value),
-            "applied": sum(1 for j in approved_and_applied if j.status != JobStatus.APPROVED.value),
+            "applied": sum(
+                1
+                for j in approved_and_applied
+                if j.status not in (JobStatus.APPROVED.value, JobStatus.READY_TO_SUBMIT.value)
+            ),
         }
 
     env = _build_jinja_env()
@@ -86,6 +93,7 @@ def render_dashboard_html(db: Database) -> str:
         emails=emails,
         docs_by_job=docs_by_job,
         counts=counts,
+        csrf_token=csrf_token,
     )
 
 
@@ -104,15 +112,55 @@ def resolve_safe_document_path(db: Database, doc_id: int, allowed_root: Path = P
     return candidate if candidate.exists() and candidate.is_file() else None
 
 
-def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -> None:
-    """Start the local HITL Approval & CRM Dashboard server (127.0.0.1 only)."""
+class DashboardServer(HTTPServer):
+    """HTTPServer carrying the per-process CSRF token and the Host names it answers to."""
+
+    csrf_token: str
+    allowed_hosts: set[str]
+
+
+def _allowed_hosts(host: str, port: int) -> set[str]:
+    names = {"127.0.0.1", "localhost", "[::1]"}
+    if host not in ("0.0.0.0", "::", ""):
+        names.add(host)
+    return {f"{n}:{port}" for n in names}
+
+
+def create_dashboard_server(
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    settings: FactorySettings | None = None,
+) -> DashboardServer:
+    """Build the HITL dashboard server.
+
+    Every state-changing request must be JSON, carry the per-process `X-CSRF-Token`
+    embedded in the page, and come from an allowed Host/Origin. This stops other web
+    pages (CSRF) and DNS-rebinding sites from approving or sending applications.
+    """
     cfg = settings or FactorySettings()
     db = Database(cfg.factory_db_path)
     db.init_db()
     dispatcher = ApplicationDispatcher.from_settings(cfg)
     doc_factory = DocumentFactory.from_settings(cfg)
+    csrf_token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
+        server: DashboardServer
+
+        def _host_allowed(self) -> bool:
+            return self.headers.get("Host", "").lower() in self.server.allowed_hosts
+
+        def _origin_allowed(self) -> bool:
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return True  # same-origin fetch without Origin header (older browsers)
+            parsed = urlparse(origin)
+            return parsed.scheme == "http" and parsed.netloc.lower() in self.server.allowed_hosts
+
+        def _csrf_ok(self) -> bool:
+            sent = self.headers.get("X-CSRF-Token", "")
+            return bool(sent) and hmac.compare_digest(sent, self.server.csrf_token)
+
         def _send_json(self, payload: dict[str, Any], status: int = 200) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
@@ -124,13 +172,13 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
         def _read_body_dict(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length).decode("utf-8") if length > 0 else ""
-            ctype = self.headers.get("Content-Type", "")
-            if "application/json" in ctype and raw:
-                return dict(json.loads(raw))
-            parsed = parse_qs(raw)
-            return {k: v[0] for k, v in parsed.items() if v}
+            parsed = json.loads(raw) if raw else {}
+            return dict(parsed) if isinstance(parsed, dict) else {}
 
         def do_GET(self) -> None:
+            if not self._host_allowed():
+                self._send_json({"ok": False, "error": "Forbidden host"}, status=403)
+                return
             if self.path.startswith("/api/docs/"):
                 doc_id_str = self.path.removeprefix("/api/docs/").split("?", 1)[0]
                 if not doc_id_str.isdigit():
@@ -154,7 +202,7 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
                 self.wfile.write(data)
                 return
 
-            body = render_dashboard_html(db).encode("utf-8")
+            body = render_dashboard_html(db, csrf_token=self.server.csrf_token).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
@@ -162,6 +210,13 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
             self.wfile.write(body)
 
         def do_POST(self) -> None:
+            ctype = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if not (self._host_allowed() and self._origin_allowed()):
+                self._send_json({"ok": False, "error": "Forbidden origin"}, status=403)
+                return
+            if ctype != "application/json" or not self._csrf_ok():
+                self._send_json({"ok": False, "error": "CSRF check failed"}, status=403)
+                return
             try:
                 data = self._read_body_dict()
                 job_id = int(data.get("job_id", 0))
@@ -169,11 +224,15 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
                     self._send_json({"ok": False, "error": "Missing job_id"}, status=400)
                     return
 
-                if self.path in ("/api/approve", "/approve"):
+                if self.path == "/api/approve":
                     dispatcher.approve_job(job_id, comment="Approved via Web Dashboard")
                     self._send_json({"ok": True, "job_id": job_id, "status": "approved"})
                     return
-                if self.path in ("/api/skip", "/skip"):
+                if self.path == "/api/submitted":
+                    dispatcher.mark_submitted(job_id, comment="Marked submitted via Web Dashboard")
+                    self._send_json({"ok": True, "job_id": job_id, "status": "applied"})
+                    return
+                if self.path == "/api/skip":
                     dispatcher.skip_job(job_id, comment="Skipped via Web Dashboard")
                     self._send_json({"ok": True, "job_id": job_id, "status": "skipped"})
                     return
@@ -197,8 +256,8 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
                 if self.path == "/api/apply":
                     res = dispatcher.dispatch(
                         job_id=job_id,
-                        send_email_live=bool(data.get("send", False)),
-                        dry_run=bool(data.get("dry_run", False)),
+                        send_email_live=data.get("send") is True,
+                        dry_run=data.get("dry_run") is True,
                     )
                     self._send_json(
                         {
@@ -218,7 +277,19 @@ def serve_dashboard(port: int = 8765, settings: FactorySettings | None = None) -
         def log_message(self, format: str, *args: object) -> None:
             return
 
-    server = HTTPServer(("127.0.0.1", port), Handler)
+    server = DashboardServer((host, port), Handler)
+    server.csrf_token = csrf_token
+    server.allowed_hosts = _allowed_hosts(host, server.server_address[1])
+    return server
+
+
+def serve_dashboard(
+    port: int = 8765,
+    settings: FactorySettings | None = None,
+    host: str = "127.0.0.1",
+) -> None:
+    """Start the local HITL Approval & CRM Dashboard server (127.0.0.1 by default)."""
+    server = create_dashboard_server(host=host, port=port, settings=settings)
     try:
         server.serve_forever()
     finally:

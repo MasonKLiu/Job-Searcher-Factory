@@ -3,10 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
   <title>Job-Searcher-Factory — Career-Ops Studio</title>
   <style>
     /* =========================================================================
-       Apple Liquid Glass Design System (grounded in D:\MasonAI\Fullend):
+       Apple Liquid Glass Design System:
        - emilkowalski/apple-design (instant response, fluid springs, symmetric paths)
        - VoltAgent/apple DESIGN.md (SF Pro typography, #0071e3 Action Blue, 18px radii)
        - macOS Tahoe Liquid Glass (translucent blur + specular top highlight)
@@ -648,6 +649,9 @@
           <div class="actions">
             {% if job.status == 'approved' %}
             <button class="btn btn-primary" onclick="runApply({{ job.id }}, this)">🚀 一鍵投遞 (Safe Pack / Draft)</button>
+            {% elif job.status == 'ready_to_submit' %}
+            <a class="btn btn-glass" href="{{ job.url }}" target="_blank" rel="noopener" style="text-decoration:none;">開啟原職缺頁面 ↗</a>
+            <button class="btn btn-primary" onclick="runAction('/api/submitted', { job_id: {{ job.id }} }, this, '已標記為已投遞')">✅ 我已送出</button>
             {% else %}
             <a class="btn btn-glass" href="{{ job.url }}" target="_blank" rel="noopener" style="text-decoration:none;">開啟原職缺頁面 ↗</a>
             {% endif %}
@@ -851,6 +855,8 @@
       }
     }
 
+    const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
+
     async function runAction(endpoint, payload, btn, successMsg) {
       const original = btn.innerHTML;
       btn.disabled = true;
@@ -858,7 +864,7 @@
       try {
         const resp = await fetch(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
           body: JSON.stringify(payload),
         });
         const data = await resp.json();
@@ -884,7 +890,7 @@
       try {
         const resp = await fetch("/api/apply", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF_TOKEN },
           body: JSON.stringify({ job_id: jobId, dry_run: false, send: false }),
         });
         const data = await resp.json();

@@ -48,6 +48,12 @@ summaries:
   ja: "エンタープライズシステムおよび生成AIアプリケーション開発の経験を持つフルスタックエンジニアです。"
   zh_tw: "專注於企業級全端平台與 AI/LLM 應用開發之資深工程師。"
 
+# One or two sentences of verifiable career facts used in cover letters (falls back to `summaries`).
+cover_letter_pitch:
+  en: "Over the past five years I have led a team of 5 engineers modernizing enterprise platforms while shipping production LLM systems."
+  ja: "これまで5年間、5名チームの技術リードとしてエンタープライズ基盤の刷新と生成AIシステムの導入を推進してまいりました。"
+  zh_tw: "過去五年我帶領 5 人工程團隊，負責企業平台現代化並落地生產環境的 LLM 系統。"
+
 languages:
   - name: "Mandarin Chinese"
     level_en: "Native"

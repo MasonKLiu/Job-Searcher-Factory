@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from job_factory.core.config import FactorySettings, load_master_profile
 from job_factory.core.db import JobRecord
 from job_factory.core.llm import LLMClient
+from job_factory.core.persona import localized, signer_names, uncertified_language_notes
 
 
 class TailoredHighlight(BaseModel):
@@ -83,29 +84,30 @@ def _build_default_cover_letter(
     lang: str,
     top_highlights: list[TailoredHighlight],
 ) -> tuple[str, str, str]:
-    """Return (subject, motivation_text, cover_letter_body) strictly grounded in SSOT."""
+    """Return (subject, motivation_text, cover_letter_body) strictly grounded in SSOT.
+
+    All personal facts (names, years of experience, team size, regions) come from
+    master_profile.yaml (`identity`, `cover_letter_pitch`, `summaries`), never from code.
+    """
     ident = profile.get("identity", {})
-    name_en = ident.get("full_name_en", "Mason Liu")
-    name_zh = ident.get("full_name_zh", "劉孟澤")
-    name_ja = ident.get("full_name_ja", "劉 孟澤")
+    names = signer_names(profile)
     github = ident.get("links", {}).get("github", "")
     portfolio = ident.get("links", {}).get("portfolio", "")
+    pitch = localized(profile, "cover_letter_pitch", lang) or localized(profile, "summaries", lang)
 
     bullet_lines = [f"- {h.text}" for h in top_highlights[:3]]
 
     if lang == "ja":
-        subject = f"【中途採用応募】{job.title} の応募について（{name_ja}）"
+        subject = f"【中途採用応募】{job.title} の応募について（{names.ja}）"
         motivation = (
-            f"貴社の「{job.title}」ポジションに強く惹かれ応募いたしました。"
-            f"これまで5年間、日米欧中台の5拠点で稼働するERP/MESおよびeRMA基盤の刷新と"
-            f"5名チームの技術リードを担当し、さらに社内オンプレミスLLM導入やマルチエージェント開発基盤の構築を推進してまいりました。"
-            f"培ったフルスタック開発力とAIエンジニアリングの実績を活かし、貴社のプロダクト成長に貢献したいと考えております。"
+            f"貴社の「{job.title}」ポジションに強く惹かれ応募いたしました。{pitch}"
+            "これまでの経験を活かし、貴社のプロダクト成長に貢献したいと考えております。"
         )
         body = "\n".join(
             [
                 f"{job.company} 採用ご担当者様",
                 "",
-                f"初めてご連絡いたします。{name_ja}（Mason Liu）と申します。",
+                f"初めてご連絡いたします。{names.for_lang('ja')}と申します。",
                 f"このたび貴社の「{job.title}」の募集要項を拝見し、ぜひ応募させていただきたくご連絡いたしました。",
                 "",
                 motivation,
@@ -119,18 +121,17 @@ def _build_default_cover_letter(
                 "",
                 "お忙しいところ恐れ入りますが、何卒よろしくお願い申し上げます。",
                 "",
-                f"{name_ja}（{name_en}）",
+                names.for_lang("ja"),
                 f"Email: {ident.get('email', '')}",
             ]
         )
         return subject, motivation, body
 
     if lang == "zh_tw":
-        subject = f"應徵 {job.title} — {name_zh}（{name_en}）"
+        subject = f"應徵 {job.title} — {names.for_lang('zh_tw')}"
         motivation = (
-            f"您好，看到貴公司招募「{job.title}」深感興趣。過去五年我帶領 5 人工程團隊，"
-            f"負責橫跨台、中、美、法、日五據點的企業平台（eRMA / MES / ERP）現代化，"
-            f"並實際落地地端 LLM、Multi-Agent 與 MCP/RAG 開發流程，期盼能將跨國系統架構與 AI 實戰經驗帶入貴團隊。"
+            f"您好，看到貴公司招募「{job.title}」深感興趣。{pitch}"
+            "期盼能將過往經驗帶入貴團隊。"
         )
         body = "\n".join(
             [
@@ -145,20 +146,15 @@ def _build_default_cover_letter(
                 "目前在職中，非常期待有機會進一步面談交流，謝謝您撥冗審閱！",
                 "",
                 "祝 商祺",
-                f"{name_zh}（{name_en}）",
+                names.for_lang("zh_tw"),
                 f"Email: {ident.get('email', '')} ｜ Phone: {ident.get('phone_tw', '')}",
             ]
         )
         return subject, motivation, body
 
     # English (Tokyo English-first / UK / Global)
-    subject = f"Application for {job.title} — {name_en}"
-    motivation = (
-        f"I am excited to apply for the {job.title} role at {job.company}. "
-        f"Over the past five years, I have led a team of 5 engineers modernizing mission-critical "
-        f"enterprise platforms across 5 global regions (TW/CN/US/FR/JP) while shipping production "
-        f"AI/LLM systems, multi-agent frameworks, and MCP/RAG tooling."
-    )
+    subject = f"Application for {job.title} — {names.en}"
+    motivation = f"I am excited to apply for the {job.title} role at {job.company}. {pitch}".strip()
     body = "\n".join(
         [
             f"Dear {job.company} Hiring Team,",
@@ -169,10 +165,10 @@ def _build_default_cover_letter(
             *bullet_lines,
             "",
             f"I have attached my tailored CV for your review. You can also explore my open-source work at {github} and portfolio at {portfolio}.",
-            "I would welcome the opportunity to discuss how my full-stack architecture and AI engineering experience can contribute to your team.",
+            "I would welcome the opportunity to discuss how my experience can contribute to your team.",
             "",
             "Best regards,",
-            name_en,
+            names.en,
             f"Email: {ident.get('email', '')}",
         ]
     )
@@ -248,14 +244,8 @@ class TailorAgent:
         if use_llm and self.llm_client is not None:
             refined = self._refine_motivation_with_llm(job, lang, motivation)
             if refined:
+                cover_body = cover_body.replace(motivation, refined)
                 motivation = refined
-                _, _, cover_body = _build_default_cover_letter(
-                    self.profile, job, lang, selected_highlights
-                )
-                cover_body = cover_body.replace(
-                    _build_default_cover_letter(self.profile, job, lang, selected_highlights)[1],
-                    motivation,
-                )
                 used_llm = True
 
         skills = self.profile.get("skills", {})
@@ -291,7 +281,8 @@ class TailorAgent:
         system_prompt = (
             "You are a career communications specialist. Rewrite the candidate's motivation paragraph "
             "to resonate specifically with the job description while staying 100% factual to the draft. "
-            "NEVER invent metrics, degrees, or JLPT certificates (Japanese is N2 self-study, NOT yet certified). "
+            "NEVER invent metrics, degrees, or language certificates. "
+            f"Uncertified (never claim as certified): {'; '.join(uncertified_language_notes(self.profile)) or 'none'}. "
             f"Output ONLY the single polished paragraph in language='{lang}'."
         )
         prompt = f"Company: {job.company}\nRole: {job.title}\nJD:\n{job.description[:1200]}\n\nDraft:\n{draft}"

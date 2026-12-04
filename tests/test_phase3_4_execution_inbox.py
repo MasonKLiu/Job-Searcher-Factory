@@ -96,7 +96,8 @@ def test_dispatcher_enforces_hitl_approval_and_dispatches(tmp_path: Path) -> Non
     with db.session() as session:
         updated = session.get(JobRecord, job_id)
         assert updated is not None
-        assert updated.status == JobStatus.APPLIED.value
+        # Dry-run never changes the CRM
+        assert updated.status == JobStatus.APPROVED.value
 
 
 def test_comms_agent_triage_and_inbox_watcher_crm_sync() -> None:

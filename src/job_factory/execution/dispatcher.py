@@ -83,6 +83,33 @@ class ApplicationDispatcher:
             session.commit()
             return job
 
+    def mark_submitted(self, job_id: int, *, comment: str = "Submitted by human") -> JobRecord:
+        """Human confirms a prepared draft / apply pack was actually sent or submitted."""
+        with self.db.session() as session:
+            job = session.get(JobRecord, job_id)
+            if job is None:
+                raise ValueError(f"Job #{job_id} not found.")
+            if job.status != JobStatus.READY_TO_SUBMIT.value:
+                raise ValueError(f"Job #{job_id} is '{job.status}', expected 'ready_to_submit'.")
+            app_rec = (
+                session.query(ApplicationRecord)
+                .filter_by(job_id=job.id)
+                .order_by(ApplicationRecord.id.desc())
+                .first()
+            )
+            if app_rec is not None and app_rec.submitted_at is None:
+                app_rec.submitted_at = datetime.now(UTC)
+            self.db.transition_job(
+                session,
+                job,
+                JobStatus.APPLIED,
+                actor="human",
+                action="mark_submitted",
+                comment=comment,
+            )
+            session.commit()
+            return job
+
     def dispatch(
         self,
         job_id: int,
@@ -184,10 +211,24 @@ class ApplicationDispatcher:
                 artifact_path = str(pack_md)
                 notes = decision.reason
 
+            if dry_run:
+                # Dry-run never touches the CRM: no application record, no state change.
+                session.rollback()
+                return DispatchResult(
+                    job_id=job_id,
+                    channel=decision.channel,
+                    mode=mode,
+                    artifact_path=artifact_path,
+                    notes=notes,
+                )
+
+            # Only a live-sent email is a real submission. Drafts and apply packs wait for the
+            # human to press Send/Submit, then `jobfactory submitted <id>` marks them APPLIED.
+            really_sent = mode == "gmail_sent"
             app_rec = ApplicationRecord(
                 job_id=job.id,
                 channel=decision.channel,
-                submitted_at=datetime.now(UTC),
+                submitted_at=datetime.now(UTC) if really_sent else None,
                 external_reference=artifact_path,
                 notes=notes,
             )
@@ -195,7 +236,7 @@ class ApplicationDispatcher:
             self.db.transition_job(
                 session,
                 job,
-                JobStatus.APPLIED,
+                JobStatus.APPLIED if really_sent else JobStatus.READY_TO_SUBMIT,
                 actor="dispatcher",
                 action=f"dispatch_{mode}",
                 comment=notes,

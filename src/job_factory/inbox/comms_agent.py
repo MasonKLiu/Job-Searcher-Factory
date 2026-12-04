@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
-from job_factory.core.config import FactorySettings
+from job_factory.core.config import FactorySettings, load_master_profile
 from job_factory.core.llm import LLMClient
+from job_factory.core.persona import SignerNames, signer_names
 from job_factory.core.state_machine import JobStatus
 
 logger = logging.getLogger(__name__)
@@ -117,19 +118,27 @@ def classify_email(subject: str, body: str) -> tuple[EmailCategory, JobStatus | 
     if any(k in text for k in ack_kw):
         return "application_ack", JobStatus.REPLIED, False
 
-    return "other", JobStatus.REPLIED, False
+    return "other", None, False
 
 
-def build_reply_template(category: EmailCategory, lang: str, sender: str, company: str = "") -> str:
+def build_reply_template(
+    category: EmailCategory,
+    lang: str,
+    sender: str,
+    company: str = "",
+    signer: SignerNames | None = None,
+) -> str:
     """Generate a respectful, region-compliant reply draft (human reviews before sending)."""
     if category in ("rejection", "application_ack", "other"):
         return ""
+    signer = signer or signer_names(None)
+    sig_ja, sig_zh, sig_en = signer.for_lang("ja"), signer.for_lang("zh_tw"), signer.en
 
     if lang == "ja":
         if category == "interview_invite":
             return (
                 f"{company or sender} 採用ご担当者様\n\n"
-                "お世話になっております。劉 孟澤（Mason Liu）と申します。\n"
+                f"お世話になっております。{sig_ja}と申します。\n"
                 "このたびは面談・面接のご案内をいただき、誠にありがとうございます。\n\n"
                 "現在在職中のため、以下の候補日時（日本時間 JST）にて調整可能です。\n"
                 "・候補1：【YYYY/MM/DD（曜）HH:MM〜HH:MM】\n"
@@ -137,18 +146,18 @@ def build_reply_template(category: EmailCategory, lang: str, sender: str, compan
                 "・候補3：【YYYY/MM/DD（曜）HH:MM〜HH:MM】\n\n"
                 "ご都合のよろしい日時をお知らせいただけますと幸いです。\n"
                 "何卒よろしくお願い申し上げます。\n\n"
-                "劉 孟澤（Mason Liu）"
+                f"{sig_ja}"
             )
         if category == "technical_test":
             return (
                 f"{company or sender} 採用ご担当者様\n\n"
-                "お世話になっております。劉 孟澤（Mason Liu）です。\n"
+                f"お世話になっております。{sig_ja}です。\n"
                 "技術課題のご案内をいただきありがとうございます。内容を確認のうえ、期限内に提出いたします。\n"
                 "不明点が出ましたらご連絡させていただきます。何卒よろしくお願い申し上げます。"
             )
         return (
             f"{company or sender} ご担当者様\n\n"
-            "お世話になっております。劉 孟澤（Mason Liu）です。\n"
+            f"お世話になっております。{sig_ja}です。\n"
             "ご連絡いただきありがとうございます。ご照会いただいた件につきまして、以下に回答いたします。\n"
             "・【回答内容をご記入ください】\n\n"
             "引き続き何卒よろしくお願い申し上げます。"
@@ -162,14 +171,14 @@ def build_reply_template(category: EmailCategory, lang: str, sender: str, compan
                 "- 時段 1：【YYYY/MM/DD (週X) HH:MM–HH:MM】\n"
                 "- 時段 2：【YYYY/MM/DD (週X) HH:MM–HH:MM】\n\n"
                 "再麻煩您確認哪個時段方便，期待與團隊進一步交流！\n\n"
-                "劉孟澤 (Mason Liu)"
+                f"{sig_zh}"
             )
         return (
             f"{company or sender} 您好：\n\n"
             "感謝您的來信，關於您詢問的資訊回覆如下：\n"
             "- 【請填寫回覆內容】\n\n"
             "如有需要補充之處歡迎隨時告知，謝謝！\n"
-            "劉孟澤 (Mason Liu)"
+            f"{sig_zh}"
         )
 
     # English
@@ -182,28 +191,38 @@ def build_reply_template(category: EmailCategory, lang: str, sender: str, compan
             "- Option 2: [YYYY-MM-DD HH:MM–HH:MM JST]\n"
             "- Option 3: [YYYY-MM-DD HH:MM–HH:MM JST]\n\n"
             "Please let me know which slot works best for the team. Looking forward to speaking with you!\n\n"
-            "Best regards,\nMason Liu"
+            f"Best regards,\n{sig_en}"
         )
     return (
         f"Dear {company or sender} Team,\n\n"
         "Thank you for your message. Regarding your question:\n"
         "- [Fill details here]\n\n"
         "Please let me know if you need any additional information.\n\n"
-        "Best regards,\nMason Liu"
+        f"Best regards,\n{sig_en}"
     )
 
 
 class CommsAgent:
     """Classifies inbound recruiter messages and prepares human-reviewable reply drafts."""
 
-    def __init__(self, llm_client: LLMClient | None = None) -> None:
+    def __init__(
+        self,
+        llm_client: LLMClient | None = None,
+        profile: dict[str, Any] | None = None,
+    ) -> None:
         self.llm_client = llm_client
+        self.profile = profile or {}
+        self.signer = signer_names(self.profile)
 
     @classmethod
     def from_settings(cls, settings: FactorySettings | None = None) -> CommsAgent:
         cfg = settings or FactorySettings()
         llm = LLMClient(cfg) if cfg.has_active_llm_credentials() else None
-        return cls(llm_client=llm)
+        try:
+            profile = load_master_profile(cfg)
+        except FileNotFoundError:
+            profile = {}
+        return cls(llm_client=llm, profile=profile)
 
     def triage(
         self,
@@ -216,7 +235,9 @@ class CommsAgent:
     ) -> TriageResult:
         lang = detect_language(f"{subject} {body}")
         category, next_status, needs_reply = classify_email(subject, body)
-        draft = build_reply_template(category, lang, sender=sender, company=company)
+        draft = build_reply_template(
+            category, lang, sender=sender, company=company, signer=self.signer
+        )
 
         if use_llm and needs_reply and self.llm_client is not None:
             try:

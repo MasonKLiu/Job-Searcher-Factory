@@ -10,11 +10,6 @@ from job_factory.core.config import FactorySettings, load_yaml_file
 from job_factory.core.db import Database, JobRecord
 from job_factory.core.state_machine import JobStatus
 from job_factory.core.stealth import StealthGuard
-from job_factory.discovery.adapters.japandev import JapanDevAdapter
-from job_factory.discovery.adapters.jobspy_adapter import JobSpyAdapter
-from job_factory.discovery.adapters.tokyodev import TokyoDevAdapter
-from job_factory.discovery.adapters.tw_104 import Taiwan104Adapter
-from job_factory.discovery.adapters.tw_cake import TaiwanCakeAdapter
 from job_factory.discovery.base import BaseJobSourceAdapter, RawJob
 
 
@@ -28,7 +23,16 @@ class DiscoverySummary:
 
 
 def build_adapter(market: str, spec: dict[str, Any]) -> BaseJobSourceAdapter | None:
-    """Instantiate a concrete adapter from config/sources.yaml."""
+    """Instantiate a concrete adapter from config/sources.yaml.
+
+    Adapters are imported lazily so the core package works without the `discovery` extra.
+    """
+    from job_factory.discovery.adapters.japandev import JapanDevAdapter
+    from job_factory.discovery.adapters.jobspy_adapter import JobSpyAdapter
+    from job_factory.discovery.adapters.tokyodev import TokyoDevAdapter
+    from job_factory.discovery.adapters.tw_104 import Taiwan104Adapter
+    from job_factory.discovery.adapters.tw_cake import TaiwanCakeAdapter
+
     name = str(spec.get("name", ""))
     adapter_type = str(spec.get("type", ""))
     if adapter_type == "jobspy":

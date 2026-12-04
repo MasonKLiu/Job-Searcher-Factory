@@ -66,6 +66,16 @@ class TelegramControlBot:
                 lines.append(f"#{j.id} [{j.market.upper()} {j.score or 0:.1f}] {j.company} — {j.title}")
             return "\n".join(lines)
 
+        if cmd == "/submitted":
+            parts = text.strip().split()
+            if len(parts) < 2 or not parts[1].isdigit():
+                return "Usage: /submitted <job_id>"
+            try:
+                job = self.dispatcher.mark_submitted(int(parts[1]), comment="Marked submitted via Telegram Bot")
+            except Exception as exc:  # noqa: BLE001
+                return f"Error: {exc}"
+            return f"APPLIED #{job.id} {job.company}"
+
         if cmd == "/followups":
             items = self.watcher.find_due_followups(days=7)
             if not items:
@@ -80,6 +90,7 @@ class TelegramControlBot:
             "/status — Pipeline counts\n"
             "/shortlist — Top qualified JP/TW jobs\n"
             "/followups — Overdue applied jobs\n"
+            "/submitted <id> — Confirm you sent a prepared draft/pack\n"
             "Use inline buttons on job cards to Draft / Approve / Skip / Apply."
         )
 
@@ -109,7 +120,7 @@ class TelegramControlBot:
                 return f"SKIPPED #{job.id} ({job.company})"
             if action == "apply":
                 res = self.dispatcher.dispatch(job_id, send_email_live=False, dry_run=False)
-                return f"APPLIED #{job_id} via {res.channel} ({res.mode})"
+                return f"READY #{job_id} via {res.channel} ({res.mode}); send it, then /submitted {job_id}"
             return f"Unknown action: {action}"
         except Exception as exc:  # noqa: BLE001
             return f"Action failed for #{job_id}: {exc}"
