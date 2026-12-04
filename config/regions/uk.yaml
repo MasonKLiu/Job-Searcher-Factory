@@ -1,0 +1,17 @@
+# =============================================================================
+# UK / Commonwealth Compliance Rules (Anti-Discrimination Strict)
+# =============================================================================
+region: "uk"
+default_language: "en"
+
+required_documents:
+  - "ats_cv"
+  - "cover_letter"
+
+compliance_checks:
+  allow_photo: false        # STRICTLY FORBIDDEN in UK/US CVs
+  allow_dob: false          # STRICTLY FORBIDDEN (Age discrimination law)
+  allow_gender_marital: false
+  spelling: "en_GB"
+  max_pages: 2
+  forbid_unverified_jlpt_cert: true

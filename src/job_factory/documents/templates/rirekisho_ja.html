@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>履歴書 - {{ profile.identity.full_name_ja }}</title>
+  <style>
+    @page { size: A4; margin: 12mm 14mm; }
+    body {
+      font-family: "Yu Gothic", "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
+      color: #111;
+      font-size: 9.2pt;
+      line-height: 1.4;
+      margin: 0;
+    }
+    .top-bar { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 6px; }
+    .doc-title { font-size: 16pt; font-weight: 700; letter-spacing: 6px; }
+    .date-text { font-size: 8.8pt; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    th, td { border: 1px solid #222; padding: 4px 6px; vertical-align: middle; }
+    th { background: #f3f4f6; font-weight: 600; text-align: center; }
+    .label-cell { width: 16%; font-size: 8.2pt; background: #f9fafb; }
+    .photo-box {
+      width: 32mm;
+      height: 42mm;
+      border: 1px dashed #666;
+      text-align: center;
+      font-size: 8pt;
+      color: #555;
+      vertical-align: middle;
+    }
+    .ym { width: 14%; text-align: center; }
+    .center-head { text-align: center; font-weight: 700; background: #f9fafb; }
+    .box-content { vertical-align: top; padding: 6px 8px; min-height: 48px; }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <div class="doc-title">履 歴 書</div>
+    <div class="date-text">{{ generated_date_ja }} 現在</div>
+  </div>
+
+  <table>
+    <tr>
+      <td class="label-cell">ふりがな</td>
+      <td>{{ profile.identity.furigana_ja }}</td>
+      <td rowspan="4" class="photo-box">
+        {% if photo_data_uri %}
+        <img src="{{ photo_data_uri }}" style="width: 30mm; height: 40mm; object-fit: cover;" alt="証明写真" />
+        {% else %}
+        証明写真貼付欄<br />(縦40mm×横30mm)
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <td class="label-cell">氏 名</td>
+      <td style="font-size: 13pt; font-weight: 700;">{{ profile.identity.full_name_ja }}（{{ profile.identity.full_name_en }}）</td>
+    </tr>
+    <tr>
+      <td class="label-cell">生年月日</td>
+      <td>{{ profile.identity.date_of_birth }}（西暦）</td>
+    </tr>
+    <tr>
+      <td class="label-cell">現住所</td>
+      <td>{{ profile.identity.address_ja }}</td>
+    </tr>
+    <tr>
+      <td class="label-cell">連絡先</td>
+      <td colspan="2">
+        Email: {{ profile.identity.email }} ／ TEL: {{ profile.identity.phone_tw }}<br />
+        GitHub: {{ profile.identity.links.github }} ／ Portfolio: {{ profile.identity.links.portfolio }}
+      </td>
+    </tr>
+  </table>
+
+  <table>
+    <tr>
+      <th class="ym">年 月</th>
+      <th>学 歴 ・ 職 歴（西暦）</th>
+    </tr>
+    <tr><td class="ym"></td><td class="center-head">学 歴</td></tr>
+    {% for edu in profile.education %}
+    <tr>
+      <td class="ym">{{ edu.start_date.replace('-', '年') }}月</td>
+      <td>{{ edu.school_ja }} {{ edu.degree_ja }} 入学</td>
+    </tr>
+    <tr>
+      <td class="ym">{{ edu.end_date.replace('-', '年') }}月</td>
+      <td>{{ edu.school_ja }} {{ edu.degree_ja }} 卒業</td>
+    </tr>
+    {% endfor %}
+    <tr><td class="ym"></td><td class="center-head">職 歴</td></tr>
+    {% for exp in profile.experiences %}
+    <tr>
+      <td class="ym">{{ exp.start_date.replace('-', '年') }}月</td>
+      <td>{{ exp.company_ja }} 入社（{{ exp.title_ja }}）</td>
+    </tr>
+    <tr>
+      <td class="ym">{{ "現在" if exp.end_date == "present" else exp.end_date.replace('-', '年') ~ '月' }}</td>
+      <td>{{ "現在に至る（在職中）" if exp.end_date == "present" else "一身上の都合により退職" }}</td>
+    </tr>
+    {% endfor %}
+    <tr><td class="ym"></td><td style="text-align: right;">以上</td></tr>
+  </table>
+
+  <table>
+    <tr>
+      <th class="ym">種 別</th>
+      <th>語学力・技術資格</th>
+    </tr>
+    {% for lang in profile.languages %}
+    <tr>
+      <td class="ym">語学</td>
+      <td>{{ lang.name }}：{{ lang.level_ja }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <table>
+    <tr><th>志望動機・自己PR</th></tr>
+    <tr>
+      <td class="box-content">{{ package.motivation_text }}</td>
+    </tr>
+  </table>
+
+  <table>
+    <tr><th>本人希望記入欄（勤務地・ビザ・入社時期など）</th></tr>
+    <tr>
+      <td class="box-content">
+        希望職種：{{ package.job_title }}（{{ package.company }}）<br />
+        勤務地：東京都内（出社・ハイブリッド・リモートいずれも対応可能）<br />
+        就労ビザ：技術・人文知識・国際業務ビザの取得サポートを希望いたします。<br />
+        入社可能時期：内定承諾後、約1〜2ヶ月（現職引継ぎおよびビザ手続き期間を含む）
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

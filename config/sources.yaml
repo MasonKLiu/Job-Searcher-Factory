@@ -1,0 +1,78 @@
+# =============================================================================
+# Job Sources Configuration (Japan Primary, Taiwan Backup, UK Extensible)
+# =============================================================================
+
+markets:
+  jp:
+    enabled: true
+    priority: 1
+    search_queries:
+      - "Full Stack Engineer"
+      - "AI Engineer"
+      - "LLM Engineer"
+      - "Software Engineer Next.js Go"
+      - "フルスタックエンジニア"
+      - "AIエンジニア"
+      - "生成AI エンジニア"
+    adapters:
+      - name: "tokyodev"
+        type: "custom_html"
+        enabled: true
+        notes: "English-friendly tech jobs in Japan with visa sponsorship info"
+      - name: "japandev"
+        type: "custom_html"
+        enabled: true
+        notes: "Vetted Japan tech jobs with transparent salary & Japanese level"
+      - name: "jobspy_jp"
+        type: "jobspy"
+        enabled: true
+        sites: ["indeed", "linkedin"]
+        country_indeed: "Japan"
+        location: "Tokyo"
+      - name: "wantedly"
+        type: "custom_api"
+        enabled: false # Phase 1.5
+      - name: "green_japan"
+        type: "custom_playwright"
+        enabled: false # Phase 1.5
+
+  tw:
+    enabled: true
+    priority: 2
+    search_queries:
+      - "Senior Full Stack Engineer"
+      - "AI Engineer LLM"
+      - "Go Next.js 工程師"
+      - "全端工程師 AI"
+    adapters:
+      - name: "jobspy_tw"
+        type: "jobspy"
+        enabled: true
+        sites: ["linkedin", "indeed"]
+        country_indeed: "Taiwan"
+        location: "Taipei"
+      - name: "104"
+        type: "custom_api"
+        enabled: true
+        notes: "Taiwan primary job bank via public search JSON endpoints"
+      - name: "cake"
+        type: "custom_html"
+        enabled: true
+        notes: "Taiwan tech/startup focused platform"
+      - name: "yourator"
+        type: "custom_html"
+        enabled: false # Phase 1.5
+
+  uk:
+    enabled: false # Set true if activating UK/Commonwealth search later
+    priority: 3
+    search_queries:
+      - "Full Stack Engineer"
+      - "AI Engineer"
+    adapters:
+      - name: "jobspy_uk"
+        type: "jobspy"
+        enabled: false
+        sites: ["linkedin", "indeed", "glassdoor"]
+        country_indeed: "UK"
+        location: "London"

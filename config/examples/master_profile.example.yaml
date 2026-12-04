@@ -1,0 +1,109 @@
+# Example Master Career Profile (SSOT) — Copy to data/profile/master_profile.yaml
+schema_version: "1.0"
+
+identity:
+  full_name_en: "Your Name"
+  full_name_zh: "你的中文姓名"
+  full_name_ja: "あなたの漢字氏名"
+  furigana_ja: "フリガナ"
+  email: "your-job-email@gmail.com"
+  phone_tw: "+886900000000"
+  location_current: "Taipei, Taiwan"
+  address_ja: "台湾・台北市（東京への移住可能）"
+  date_of_birth: "1995-01-01" # Only used for JP Rirekisho; strictly stripped for UK/TW
+  photo_path_jp: "data/profile/id_photo_jp.jpg"
+  links:
+    github: "https://github.com/your-handle"
+    portfolio: "https://your-portfolio.example.com"
+    linkedin: "https://www.linkedin.com/in/your-handle/"
+
+targeting:
+  primary_market: "jp"
+  backup_market: "tw"
+  markets:
+    jp:
+      enabled: true
+      priority: 1
+      locations: ["Tokyo", "Remote (Japan)"]
+      work_modes: ["hybrid", "onsite", "remote"]
+      visa_sponsorship_required: true
+      min_salary_jpy: 10000000
+      target_salary_jpy: 12000000
+    tw:
+      enabled: true
+      priority: 2
+      locations: ["Taipei", "Remote (Taiwan)"]
+      work_modes: ["hybrid", "remote"]
+      visa_sponsorship_required: false
+      min_salary_twd: 1500000
+      target_salary_twd: 1900000
+
+headlines:
+  en: "Full-Stack & AI/LLM Engineer | Next.js · Go · Python"
+  ja: "フルスタック／AI・LLMエンジニア | Next.js・Go・Python"
+  zh_tw: "全端暨 AI/LLM 工程師 | Next.js · Go · Python"
+
+summaries:
+  en: "Experienced Full-Stack and AI engineer building scalable enterprise and LLM systems."
+  ja: "エンタープライズシステムおよび生成AIアプリケーション開発の経験を持つフルスタックエンジニアです。"
+  zh_tw: "專注於企業級全端平台與 AI/LLM 應用開發之資深工程師。"
+
+languages:
+  - name: "Mandarin Chinese"
+    level_en: "Native"
+    level_ja: "ネイティブ"
+    certified: true
+  - name: "English"
+    level_en: "Professional working proficiency"
+    level_ja: "ビジネスレベル"
+    certified: false
+  - name: "Japanese"
+    level_en: "N2 level (self-study; preparing for JLPT)"
+    level_ja: "N2レベル（独学、JLPT受験準備中）"
+    certified: false
+
+skills:
+  top_skills: ["Large Language Models (LLM)", "Next.js", "TypeScript", "Go", "Python"]
+  ai_llm: ["LLM", "RAG", "MCP", "Multi-Agent Systems"]
+  frontend: ["TypeScript", "Next.js", "React"]
+  backend: ["Go", "Python", "GraphQL"]
+  data_infra: ["PostgreSQL", "Docker", "GitHub Actions"]
+  domain_leadership: ["Technical Leadership", "Software Architecture"]
+
+experiences:
+  - id: "exp-1"
+    company_en: "Example Corp."
+    company_zh: "範例科技股份有限公司"
+    company_ja: "Example Corp."
+    title_en: "Senior Full-Stack Engineer"
+    title_ja: "シニアフルスタックエンジニア"
+    title_zh: "資深全端工程師"
+    location: "Taipei, Taiwan"
+    start_date: "2021-04"
+    end_date: "present"
+    team_size: 5
+    highlights:
+      - id: "sample-highlight-1"
+        tags: ["fullstack", "go", "nextjs", "ai"]
+        en: "Built a multi-region platform using Go and Next.js serving 5 regions."
+        ja: "GoとNext.jsを用いて5拠点向けプラットフォームを設計・構築。"
+        zh_tw: "使用 Go 與 Next.js 建置跨 5 區域共用平台。"
+
+projects:
+  - id: "sample-proj-1"
+    name: "my-open-source-project"
+    url: "https://github.com/your-handle/my-open-source-project"
+    tags: ["ai", "oss"]
+    en: "Open-source AI workflow tool."
+    ja: "オープンソースのAIワークフローツール。"
+    zh_tw: "開源 AI 工作流工具。"
+
+education:
+  - school_en: "Example University"
+    school_zh: "範例大學"
+    school_ja: "範例大学"
+    degree_en: "Bachelor's degree, Computer Science"
+    degree_ja: "情報科学学士"
+    degree_zh: "資訊科學系 學士"
+    start_date: "2014-09"
+    end_date: "2018-06"

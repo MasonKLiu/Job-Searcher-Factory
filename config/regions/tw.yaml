@@ -1,0 +1,16 @@
+# =============================================================================
+# Taiwan (TW) Mid-Career Compliance Rules
+# =============================================================================
+region: "tw"
+default_language: "zh_tw"
+fallback_language: "en"
+
+required_documents:
+  - "modern_resume"         # 1-2 page quantified resume (TW/bilingual)
+  - "application_message"   # Concise outreach / cover note
+
+compliance_checks:
+  allow_photo: false        # Modern tech roles in TW do not need photo
+  allow_dob: false
+  forbid_unverified_jlpt_cert: true
+  max_pages: 2

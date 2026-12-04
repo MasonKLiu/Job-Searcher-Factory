@@ -1,0 +1,21 @@
+# =============================================================================
+# Japan (JP) Mid-Career (中途採用 / 転職) Compliance Rules
+# =============================================================================
+region: "jp"
+default_language: "ja"
+fallback_language: "en" # Used for English-only TokyoDev / Japan Dev roles
+
+required_documents_ja:
+  - "rirekisho"             # 履歴書 (JIS standard grid, ID photo, chronological education/work)
+  - "shokumu_keirekisho"    # 職務経歴書 (Detailed project & tech achievements)
+
+required_documents_en:
+  - "ats_cv"                # For English-first international tech companies in Tokyo
+  - "cover_letter"
+
+compliance_checks:
+  allow_photo: true         # Required for Japanese Rirekisho; optional/omit for EN CV
+  allow_dob: true           # Required for Japanese Rirekisho
+  require_keigo_in_ja_comms: true
+  forbid_unverified_jlpt_cert: true # Must state "N2レベル（受験準備中）" rather than "JLPT N2取得"
+  calendar_consistency: "seireki"   # Use Western calendar (西暦) consistently across both docs

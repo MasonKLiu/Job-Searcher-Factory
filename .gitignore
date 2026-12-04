@@ -1,0 +1,28 @@
+# === CRITICAL PRIVACY & STEALTH GUARDRAILS ===
+# Never commit personal profile, stealth blocklist, local DB, or generated resumes
+data/
+!data/.gitkeep
+.env
+.env.*
+!.env.example
+*.secret
+*.credentials.json
+token.json
+
+# === Python / uv ===
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+
+# === OS / IDE ===
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

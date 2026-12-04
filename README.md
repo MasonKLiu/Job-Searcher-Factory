@@ -1,0 +1,181 @@
+# Job-Searcher-Factory
+
+> **AI 驅動的跨國在職轉職自動化工廠（Personal Career-Ops Factory）**  
+> 專為「**在職中跨國求職（日本為主、台灣為備案、英語圈可擴充）**」打造：結合 **確定性 Bot 流水線** 與 **專精 Agent Team**，並以 **Human-in-the-Loop（人類審批閘門）** 與 **Stealth Mode（在職防曝光黑名單）** 作為安全底線。
+
+---
+
+## 核心特色
+
+1. **在職防曝光保護（Stealth Guard）**：強制攔截現職公司、中英日文別名、網域、指定獵頭 Email 與非目標職稱（如 `Intern` / `新卒`），投遞前再做第二次防呆檢查。
+2. **多國職缺雷達與精準評分（Discovery + EvaluatorAgent）**：
+   - 支援 **日本（TokyoDev、Japan Dev、Indeed/LinkedIn JP）**、**台灣（104 `curl_cffi`、Cake、Indeed/LinkedIn TW）**，並保留英國／英語圈擴充設定。
+   - 內建跨平台去重、**日幣／台幣月薪與年薪自動換算與底線過濾**、簽證贊助與日文門檻評估，支援零成本規則評分或 LLM 語意精評。
+3. **多語言各國合規履歷工廠（TailorAgent + PDF Bot + AuditorAgent）**：
+   - 所有內容嚴格取材自單一事實來源（`master_profile.yaml`），禁止 AI 捏造數字或未考取之證照。
+   - 一鍵生成像素級 A4 PDF：**英文 ATS CV**（零照片／零生日反歧視合規）、**繁體中文現代履歷**、**日本中途採用雙檔（JIS 履歴書 ＋ 職務経歴書）**，以及對應語系之申請信（含日文商務敬語）。
+4. **人類審批閘門與管道評估（HITL Approval + Channel Evaluator）**：
+   - 狀態機強制鎖定 `PENDING_APPROVAL → APPROVED → APPLIED`，未經本人同意絕不寄信。
+   - 自動判斷最佳投遞管道：**Direct Email（Gmail API 建草稿／寄出＋自動附檔）**、**標準 ATS（Greenhouse / Lever / Ashby / HERP 預填清單）** 或 **高風控平台輔助包（ASSISTED_APPLY_PACK.md）**。
+5. **收件匣監控與多語回信閉環（InboxWatcher + CommsAgent）**：
+   - 自動同步 Gmail 求職回信、分類面試邀約／技術測驗／補件／獵頭／婉拒、更新 CRM 狀態、起草日／英／繁中敬語回覆草稿，並偵測投遞超過 N 天無回應之 Follow-up 提醒。
+
+---
+
+## 系統架構（Hybrid Bot Backbone + Bounded Agent Team）
+
+```mermaid
+flowchart LR
+    SSOT["Master Profile YAML\n+ Stealth Blocklist"] --> S2
+    S1["1. Discovery Bots\nTokyoDev / JapanDev / 104 / JobSpy"] --> S2["2. EvaluatorAgent\n技術×薪資×簽證評分"]
+    S2 --> S3["3. Document Factory\nTailorAgent → Jinja2/PDF → AuditorAgent"]
+    S3 --> HITL{{"Human Approval Gate\nCLI / Local Web Dashboard"}}
+    HITL -- "同意" --> S4["4. Dispatcher\nGmail / ATS Manifest / Assisted Pack"]
+    S4 --> CRM[("SQLite CRM")]
+    CRM <--> S5["5. InboxWatcher + CommsAgent\n收信分類 / CRM 更新 / 多語回信草稿"]
+```
+
+---
+
+## 使用套件與開源工具
+
+| 層級 | 套件 / 工具 | 用途 |
+| :--- | :--- | :--- |
+| **環境與套件管理** | `uv` + Python `3.11+`（建議 `3.12`） | 極速虛擬環境與可選相依組管理 |
+| **核心與設定** | `pydantic`、`pydantic-settings`、`pyyaml` | 強型別資料契約與 `.env` / YAML 載入 |
+| **資料庫與 CLI** | `sqlalchemy` (SQLite)、`typer`、`rich` | 本地零維運 CRM 資料庫與彩色終端介面 |
+| **職缺擷取** | `python-jobspy`、`beautifulsoup4`、`httpx`、`curl-cffi` | 聚合 LinkedIn/Indeed 與台日區域平台（含 Chrome TLS 模擬） |
+| **PDF 排版渲染** | `jinja2` + 本機 **Microsoft Edge / Chrome Headless** | 零系統 DLL 依賴，穩定輸出支援中日漢字與假名之 A4 PDF |
+| **收發信與整合** | `google-api-python-client`、`google-auth-oauthlib` | Gmail API 建草稿、寄信附檔與收件匣同步 |
+| **測試與品質** | `pytest`、`ruff` | 單元測試（含防幻覺、防曝光、審批閘門驗證）與靜態檢查 |
+
+---
+
+## 環境建置與搭建方法
+
+### 1. 前置需求
+- **Python 3.11+**（建議使用 `uv` 自動管理 Python 3.12）
+- **[uv](https://docs.astral.sh/uv/)**：`pip install uv` 或參考官方安裝腳本
+- **Microsoft Edge 或 Google Chrome**（Windows / macOS 內建或已安裝即可，用於 Headless A4 PDF 生成）
+
+### 2. 下載專案並安裝相依套件
+```bash
+git clone https://github.com/MasonKLiu/Job-Searcher-Factory.git
+cd Job-Searcher-Factory
+
+# 安裝核心 + 開發測試 + 職缺抓取套件
+uv sync --extra dev --extra discovery
+
+# 若需啟用 Gmail API 收發信與 Playwright ATS 輔助，再加上 execution：
+uv sync --extra dev --extra discovery --extra execution
+```
+
+### 3. 建立個人設定檔（純本地，已被 `.gitignore` 嚴格隔離）
+```powershell
+# 1) 複製環境變數設定檔並填入你要使用的 LLM API Key（支援 Gemini / OpenAI / Anthropic / Ollama）
+Copy-Item .env.example .env
+
+# 2) 建立個人資料與在職防曝光黑名單（從範本複製後編輯）
+New-Item -ItemType Directory -Force data\profile
+Copy-Item config\examples\master_profile.example.yaml data\profile\master_profile.yaml
+Copy-Item config\examples\stealth_blocklist.example.yaml data\profile\stealth_blocklist.yaml
+```
+> **隱私安全提醒**：`data/` 與 `.env` 皆已列入 `.gitignore`。請務必將所有真實履歷個資、現職黑名單、SQLite 資料庫與產出 PDF 保留在本地 `data/` 目錄中，**切勿取消忽略或推上公開倉庫**。
+
+### 4. 初始化資料庫與健康檢查
+```powershell
+.venv\Scripts\jobfactory init
+.venv\Scripts\jobfactory doctor
+.venv\Scripts\jobfactory check-stealth "Your Current Employer"
+```
+
+### 5. （選配）設定 Gmail API OAuth（供 Phase 3 寄信與 Phase 4 收信）
+1. 前往 Google Cloud Console 建立專案並啟用 **Gmail API**。
+2. 建立 **OAuth 2.0 Client ID（Desktop app）**，下載 JSON 儲存至 `data/secrets/gmail_credentials.json`。
+3. 首次執行 `jobfactory inbox-sync` 或 `jobfactory apply --send` 時將自動開啟瀏覽器授權，Token 儲存於 `data/secrets/gmail_token.json`（已 gitignored）。
+
+---
+
+## 完整使用流程（CLI 與 Web Dashboard）
+
+### Step 1：抓取多國職缺、評分並匯出每日推薦清單
+```powershell
+# 抓取日本（TokyoDev / Japan Dev / JobSpy JP）與台灣（104 / Cake / JobSpy TW）職缺
+.venv\Scripts\jobfactory discover --market jp --source tokyodev --limit 20
+.venv\Scripts\jobfactory discover --market tw --source jobspy_tw --limit 15
+
+# 執行評分（未填 API Key 時加 --no-llm 使用零成本規則評分；調整薪資門檻後可加 --rescore 重評）
+.venv\Scripts\jobfactory score --no-llm
+# .venv\Scripts\jobfactory score --rescore --limit 100
+
+# 檢視高分清單並匯出 Markdown（寫入 data/outputs/shortlists/）
+.venv\Scripts\jobfactory shortlist --min-score 70
+```
+
+### Step 2：為選定職缺生成合規履歷 PDF 與申請信
+```powershell
+# 自動依市場與 JD 語系生成（英文 ATS CV / 繁中履歷 / 日本履歴書+職務経歴書）並執行 AuditorAgent 審查
+.venv\Scripts\jobfactory draft 16 --lang en --no-llm
+.venv\Scripts\jobfactory draft 15 --lang ja --no-llm
+.venv\Scripts\jobfactory draft 37 --lang zh_tw --no-llm
+```
+產出檔案位於 `data/outputs/applications/job_<id>_<company>_<lang>/`，審查通過後職缺自動進入 `PENDING_APPROVAL`。
+
+### Step 3：人類審批（CLI 或本地 Web Dashboard）與投遞
+```powershell
+# 方式 A：啟動本地 Web 審批與 CRM 面板（http://127.0.0.1:8765）
+.venv\Scripts\jobfactory dashboard --port 8765
+
+# 方式 B：直接以 CLI 審批或略過
+.venv\Scripts\jobfactory approve 16
+# .venv\Scripts\jobfactory skip 17
+
+# 執行投遞（依 ChannelEvaluator 自動走 Gmail 草稿 / ATS 預填清單 / Assisted Apply Pack）
+.venv\Scripts\jobfactory apply 16 --dry-run
+# 確認無誤後可建立 Gmail 草稿（預設）或加上 --send 正式寄出：
+# .venv\Scripts\jobfactory apply 16 --send
+```
+
+### Step 4：收件匣監控、回信草稿與 Follow-up 提醒
+```powershell
+# 同步 Gmail 求職回信、自動分類與更新 CRM 狀態、生成日／英／繁中回覆草稿
+.venv\Scripts\jobfactory inbox-sync --no-llm
+
+# 查看已同步信件分類
+.venv\Scripts\jobfactory inbox-list
+
+# 檢查投遞超過 7 天無回應之職缺並產出禮貌追蹤信草稿
+.venv\Scripts\jobfactory followups --days 7
+```
+
+---
+
+## 測試與開發驗證
+```powershell
+.venv\Scripts\ruff check src tests
+.venv\Scripts\pytest -v
+```
+
+## 專案目錄結構
+```text
+Job-Searcher-Factory/
+├── README.md                    # 專案說明、建置與操作手冊
+├── WORK_PLAN.md                 # 深度需求分析與分階段開發計畫
+├── pyproject.toml               # Python 專案與選用相依套件設定
+├── .env.example                 # 環境變數範本
+├── config/
+│   ├── sources.yaml             # 日／台／英求職平台與搜尋關鍵字
+│   ├── scoring_rubric.yaml      # 機會評分權重與硬扣分門檻
+│   ├── regions/                 # jp.yaml / tw.yaml / uk.yaml 合規規則
+│   └── examples/                # 去識別化之個人檔案與黑名單範本
+├── src/job_factory/
+│   ├── core/                    # 設定、SQLite ORM、HITL 狀態機、StealthGuard、LLM Client
+│   ├── discovery/               # 多國平台 Adapters、去重管線、Markdown 報表
+│   ├── agents/                  # EvaluatorAgent、TailorAgent、AuditorAgent
+│   ├── documents/               # Jinja2 A4 模板（EN/TW/JP 雙檔）與 Headless PDF 引擎
+│   ├── execution/               # ChannelEvaluator、GmailClient、ApplicationDispatcher
+│   ├── inbox/                   # CommsAgent 多語回信與 InboxWatcher
+│   ├── ui/                      # 本地 HITL Web 審批與 CRM 面板
+│   └── cli.py                   # Typer CLI 入口
+└── tests/                       # Phase 0–4 單元測試
+```

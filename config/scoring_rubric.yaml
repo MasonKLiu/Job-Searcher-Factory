@@ -1,0 +1,20 @@
+# =============================================================================
+# Opportunity Scoring Rubric (0-100)
+# =============================================================================
+
+thresholds:
+  qualify_min_score: 70      # >= 70 enters recommended shortlist
+  auto_draft_min_score: 82   # >= 82 auto-generates tailored resume/letter draft (still requires approval to send!)
+
+weights:
+  technical_match: 0.35      # Next.js, TypeScript, Go, Python, Rust, .NET, LLM/MCP/RAG/Agents
+  role_seniority_fit: 0.20   # Mid-to-Senior, Tech Lead, Full-Stack / AI Engineer
+  visa_and_language_fit: 0.25 # Visa sponsorship availability (JP) & language alignment (EN or N2)
+  compensation_and_mode: 0.15 # Salary band vs expectation + hybrid/remote/Tokyo fit
+  domain_bonus: 0.05         # Enterprise SaaS, global systems, manufacturing/ERP/MES, AI devtools
+
+hard_penalties:
+  no_visa_sponsorship_in_jp: -50
+  requires_native_japanese_only: -35
+  below_min_salary: -25
+  missing_salary_info: -5

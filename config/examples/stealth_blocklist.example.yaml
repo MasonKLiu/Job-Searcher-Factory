@@ -1,0 +1,16 @@
+# Example Stealth Blocklist — Copy to data/profile/stealth_blocklist.yaml
+blocked_companies:
+  - "Your Current Employer"
+  - "現職公司名稱"
+
+blocked_domains:
+  - "current-employer.com"
+
+blocked_recruiter_emails: []
+
+blocked_title_keywords:
+  - "Intern"
+  - "Internship"
+  - "實習"
+  - "インターン"
+  - "新卒"

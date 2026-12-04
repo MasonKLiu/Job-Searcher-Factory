@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>{{ profile.identity.full_name_zh }} - 履歷</title>
+  <style>
+    @page { size: A4; margin: 14mm 16mm; }
+    body {
+      font-family: "Microsoft JhengHei", "Noto Sans TC", "PingFang TC", sans-serif;
+      color: #111827;
+      font-size: 9.8pt;
+      line-height: 1.5;
+      margin: 0;
+    }
+    header { border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
+    h1 { font-size: 18pt; margin: 0 0 4px 0; }
+    .headline { font-size: 10pt; color: #1e293b; font-weight: 600; margin-bottom: 4px; }
+    .contact { font-size: 8.8pt; color: #475569; }
+    h2 {
+      font-size: 10.8pt;
+      color: #0f172a;
+      border-left: 3.5px solid #0f172a;
+      padding-left: 8px;
+      margin: 12px 0 6px 0;
+    }
+    .row-between { display: flex; justify-content: space-between; font-weight: 700; }
+    .sub { font-size: 9pt; color: #475569; margin-bottom: 4px; }
+    ul { margin: 4px 0 8px 18px; padding: 0; }
+    li { margin-bottom: 3.5px; }
+    .skill-row { margin-bottom: 3px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>{{ profile.identity.full_name_zh }}（{{ profile.identity.full_name_en }}）</h1>
+    <div class="headline">{{ package.headline }}</div>
+    <div class="contact">
+      {{ profile.identity.location_current }} ｜ {{ profile.identity.email }} ｜ {{ profile.identity.phone_tw }} ｜
+      GitHub: {{ profile.identity.links.github }} ｜ 作品集: {{ profile.identity.links.portfolio }}
+    </div>
+  </header>
+
+  <section>
+    <h2>個人簡介</h2>
+    <p style="margin: 0 0 6px 0;">{{ package.summary }}</p>
+  </section>
+
+  <section>
+    <h2>工作經歷</h2>
+    {% for exp in profile.experiences %}
+    <div class="row-between">
+      <span>{{ exp.company_zh }} — {{ exp.title_zh }}</span>
+      <span>{{ exp.start_date }} ～ {{ "在職中" if exp.end_date == "present" else exp.end_date }}</span>
+    </div>
+    <div class="sub">{{ exp.company_en }} ｜ 帶領 {{ exp.team_size }} 人工程團隊</div>
+    <ul>
+      {% for hl in package.selected_highlights %}
+      <li>{{ hl.text }}</li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>代表開源與個人專案</h2>
+    {% for proj in package.selected_projects %}
+    <div style="margin-bottom: 4px;">
+      <strong>{{ proj.name }}</strong>（{{ proj.url }}）：{{ proj.description }}
+    </div>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>技術專長</h2>
+    {% for group_name, items in package.skills_grouped.items() %}
+    <div class="skill-row"><strong>{{ group_name }}：</strong>{{ items | join("、") }}</div>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>學歷與語言能力</h2>
+    {% for edu in profile.education %}
+    <div class="row-between">
+      <span>{{ edu.school_zh }} {{ edu.degree_zh }}</span>
+      <span>{{ edu.start_date }} ～ {{ edu.end_date }}</span>
+    </div>
+    {% endfor %}
+    <div style="margin-top: 4px;">
+      <strong>語言能力：</strong>
+      {% for lang in profile.languages %}{{ lang.name }}（{{ lang.level_en }}）{% if not loop.last %} ｜ {% endif %}{% endfor %}
+    </div>
+  </section>
+</body>
+</html>
