@@ -44,6 +44,11 @@ class RoleSpec:
     persona: str
 
 
+ZH_TW_RULE = (
+    "Language rule: every field whose name ends in _zh must be written in Traditional Chinese "
+    "as used in Taiwan (繁體中文，臺灣用語). Never use Simplified Chinese characters."
+)
+
 ROLES: dict[str, RoleSpec] = {
     "captain": RoleSpec(
         "captain", "隊長", "captain",
@@ -248,7 +253,7 @@ class Council:
 
     def _ask(self, role: str, task: str, schema: type[BaseModel]) -> tuple[BaseModel, str]:
         spec = ROLES[role]
-        system = f"{spec.persona}\nCandidate: {candidate_brief(self.profile)}"
+        system = f"{spec.persona}\n{ZH_TW_RULE}\nCandidate: {candidate_brief(self.profile)}"
         result, resp = self.router.generate_structured(spec.route, task, schema, system_prompt=system)
         return result, resp.provider
 
